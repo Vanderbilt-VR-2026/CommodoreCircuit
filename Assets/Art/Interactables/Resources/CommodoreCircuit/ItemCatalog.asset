@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7de8d8d9da87f43a9a125bb91f9d07b8, type: 3}
+  m_Name: ItemCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::CommodoreCircuit.Interactables.ItemCatalog
+  speedCookie: {fileID: 7782884557642938924, guid: 4f1957029d2d445dbab9771b1c1f9f6a, type: 3}
+  mealSwipe: {fileID: 2460729424452533820, guid: c9d804fc2c5f1495297a2b6b08f3f677, type: 3}
+  cannonball: {fileID: 8228309822722370622, guid: bf0827418fb434c21b047dc0e0505d3b, type: 3}
+  textbook: {fileID: 1962942026733603791, guid: fac01d464a7ce4becafcc50a2a499357, type: 3}
+  fxMaterial: {fileID: 2100000, guid: 00b5d17bb83df438dbe63de5c2f44f1e, type: 2}
+  labelFont: {fileID: 11400000, guid: 99edd9da7e7cb4f5485fda24af9b7daf, type: 2}

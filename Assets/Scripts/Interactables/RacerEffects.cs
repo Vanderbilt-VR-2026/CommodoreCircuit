@@ -44,6 +44,7 @@ namespace CommodoreCircuit.Interactables
         public bool IsShielded => Time.time < shieldUntil;
         public bool IsSlowed => Time.time < slowUntil;
         public bool IsBoosting => Time.time < boostUntil;
+        public float ShieldTimeLeft => Mathf.Max(0f, shieldUntil - Time.time);
 
         /// <summary>Multiply the scooter's target speed by this every frame.</summary>
         public float SpeedMultiplier

@@ -44,6 +44,8 @@ namespace CommodoreCircuit.Interactables.EditorTools
             made += Make("LostFreshman", overwrite, mat, (root, model) => Freshman(root, model));
             made += Make("SpeedCookie", overwrite, mat, (root, model) => Cookie(root, model));
             made += Make("MealSwipe", overwrite, mat, (root, model) => MealSwipe(root, model));
+            AssetDatabase.SaveAssets();   // the item catalog below links to the prefabs above
+            made += ItemPrefabBuilder.Build(overwrite, trailMat);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

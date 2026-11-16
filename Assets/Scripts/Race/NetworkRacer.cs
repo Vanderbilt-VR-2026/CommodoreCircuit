@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CommodoreCircuit.Interactables;
 using Fusion;
 using UnityEngine;
 
@@ -86,6 +87,62 @@ namespace CommodoreCircuit.Race
             Pose pose = RaceTrack.Instance.GridPose(Mathf.Max(0, slot));
             me.Scooter.Teleport(pose.position, pose.rotation);
             Debug.Log($"[Race] {Runner.LocalPlayer} starts on grid slot {slot}.", this);
+        }
+
+        // ------------------------------------------------------------ items
+
+        /// <summary>Our own racer on the track (not the lobby avatar). Null offline.</summary>
+        public static NetworkRacer LocalRacer
+        {
+            get
+            {
+                foreach (var r in All)
+                    if (r && r.IsLive && r.HasStateAuthority && !r.GetComponent<FusionNetworkPlayer>()) return r;
+                return null;
+            }
+        }
+
+        /// <summary>The nearest other player's racer whose body is within <paramref name="radius"/> of <paramref name="point"/>.</summary>
+        public static NetworkRacer FindRemoteNear(Vector3 point, float radius)
+        {
+            NetworkRacer best = null;
+            float bestSq = radius * radius;
+            foreach (var r in All)
+            {
+                if (!r || !r.IsLive || r.HasStateAuthority || r.GetComponent<FusionNetworkPlayer>()) continue;
+                float d = (r.transform.position + Vector3.up * 0.7f - point).sqrMagnitude;
+                if (d < bestSq) { bestSq = d; best = r; }
+            }
+            return best;
+        }
+
+        /// <summary>We used an item: everyone else spawns their own copy of it. Does nothing offline.</summary>
+        public static void BroadcastItem(ItemType type, Vector3 position, Vector3 direction)
+        {
+            var me = LocalRacer;
+            if (me != null) me.RpcItemUsed((byte)type, position, direction);
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RpcItemUsed(byte type, Vector3 position, Vector3 direction)
+        {
+            if (HasStateAuthority) return;   // the sender already spawned theirs, with no delay
+            ItemSpawner.Spawn((ItemType)type, position, direction, owner: false);
+        }
+
+        /// <summary>Our cannonball struck this player: tell their headset to apply the hit.</summary>
+        public void SendItemHit(float slowDuration, float slowMultiplier)
+        {
+            if (IsLive) RpcItemHit(slowDuration, slowMultiplier);
+        }
+
+        [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+        private void RpcItemHit(float slowDuration, float slowMultiplier)
+        {
+            // Runs on the struck player's headset. Their shield, if any, blocks it.
+            var me = RaceProgress.Local;
+            var effects = me && me.Scooter ? me.Scooter.GetComponent<IRacerEffects>() : null;
+            effects?.ApplyHazard(new HazardHit { slowDuration = slowDuration, slowMultiplier = slowMultiplier });
         }
 
         // Copy our scooter and headset onto this object; the NetworkTransforms do the rest.
