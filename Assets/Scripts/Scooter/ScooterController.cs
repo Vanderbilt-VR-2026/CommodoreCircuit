@@ -305,6 +305,8 @@ namespace CommodoreCircuit.Scooter
             // scooter root. Add it here so no scene has to be edited by hand.
             racerEffects = GetComponent<RacerEffects>();
             if (racerEffects == null) racerEffects = gameObject.AddComponent<RacerEffects>();
+            // Controller rumble for hits, boosts and drifts. It takes over RacerEffects' own buzzes.
+            if (GetComponent<ScooterHaptics>() == null) gameObject.AddComponent<ScooterHaptics>();
 
             // Lift the body box off the asphalt so track seams cannot kick the scooter.
             bodyCollider = GetComponent<BoxCollider>();

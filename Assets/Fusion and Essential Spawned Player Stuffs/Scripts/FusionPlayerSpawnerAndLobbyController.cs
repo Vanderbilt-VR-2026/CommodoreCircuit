@@ -18,7 +18,8 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
     // Set to 1 to test Lobby → race alone with one headset; set back to 2 for real races.
     [Min(1)] public int MinimumPlayers = 2;
     // Seconds from the host pressing Start Race to the track loading, so everyone sees it coming.
-    [Min(0.1f)] public float StartDelay = 3f;
+    // The lobby TVs (LobbyTvCountdown) show "GAME STARTING IN" for the first second, then 3, 2, 1.
+    [Min(0.1f)] public float StartDelay = 4f;
     public float PlayerSpawnSpacing = 0.7f;
     // Fusion replicates this deadline to clients; compare it with Runner.SimulationTime, not local wall time.
     [Networked] public float CountdownEndTime { get; set; } // Zero means waiting for the host.
