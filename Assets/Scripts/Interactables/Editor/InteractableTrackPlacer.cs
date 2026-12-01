@@ -15,6 +15,19 @@ namespace CommodoreCircuit.Interactables.EditorTools
     /// turned to cross the road (their waypoints span it edge to edge); power-ups
     /// float in lanes. It's a first pass to playtest from: move, delete or
     /// duplicate anything afterwards. Running it again replaces the group.
+    ///
+    /// CommodoreCircuit > Interactables > Make Track Harder
+    ///
+    /// Retimes every proximity hazard in the scene so it reaches the middle of the road
+    /// about when a racer gets there (before, a racer at full speed was usually past it
+    /// before it finished its tell), and adds a second wave of hazards in the gaps of the
+    /// starter layout, under "Interactables (Harder)". Running it again replaces that group.
+    ///
+    /// CommodoreCircuit > Interactables > Place Item Boxes On Race Track
+    ///
+    /// Three rows of item boxes under their own "Item Boxes" object, in stretches with no
+    /// hazard nearby (at least ~29 m from any hazard in either layout), so grabbing an item
+    /// never means eating a squirrel. Running it again replaces only that group.
     /// </summary>
     public static class InteractableTrackPlacer
     {
@@ -24,13 +37,15 @@ namespace CommodoreCircuit.Interactables.EditorTools
         {
             public string prefab;
             public float lapFraction;   // 0..1 around the lap, measured from the start line
-            public float lateral;       // power-ups only: metres right (+) / left (-) of centre
+            public float lateral;       // power-ups and the freshman: metres right (+) / left (-) of centre
+            public bool flip;           // hazards: cross the road from the other side
 
-            public Slot(string prefab, float lapFraction, float lateral = 0f)
+            public Slot(string prefab, float lapFraction, float lateral = 0f, bool flip = false)
             {
                 this.prefab = prefab;
                 this.lapFraction = lapFraction;
                 this.lateral = lateral;
+                this.flip = flip;
             }
         }
 
@@ -42,33 +57,163 @@ namespace CommodoreCircuit.Interactables.EditorTools
             new Slot("SpeedCookie", 0.10f, -2f),
             new Slot("SpeedCookie", 0.10f, 0f),
             new Slot("SpeedCookie", 0.10f, 2f),
-            new Slot("ItemBox", 0.16f, -3f),
-            new Slot("ItemBox", 0.16f, -1f),
-            new Slot("ItemBox", 0.16f, 1f),
-            new Slot("ItemBox", 0.16f, 3f),
             new Slot("Squirrel", 0.20f),
             new Slot("LostFreshman", 0.32f),
             new Slot("MealSwipe", 0.42f),
-            new Slot("ItemBox", 0.47f, -3f),
-            new Slot("ItemBox", 0.47f, -1f),
-            new Slot("ItemBox", 0.47f, 1f),
-            new Slot("ItemBox", 0.47f, 3f),
             new Slot("ConstructionPipe", 0.52f),
             new Slot("SpeedCookie", 0.63f, -1.5f),
             new Slot("SpeedCookie", 0.63f, 1.5f),
             new Slot("StrayFrisbee", 0.72f),
-            new Slot("ItemBox", 0.78f, -3f),
-            new Slot("ItemBox", 0.78f, -1f),
-            new Slot("ItemBox", 0.78f, 1f),
-            new Slot("ItemBox", 0.78f, 3f),
             new Slot("Squirrel", 0.84f),
             new Slot("MealSwipe", 0.92f),
         };
 
-        const string ItemBoxPrefab = "ItemBox";
+        // The second wave, in the gaps of Layout. Squirrels come in pairs from opposite
+        // sides, a freshman wanders off-centre so there's one clear side to pick, and the
+        // two pipes are close enough that dodging the first can line you up with the second.
+        static readonly Slot[] HarderLayout =
+        {
+            new Slot("StrayFrisbee", 0.15f, flip: true),
+            new Slot("LostFreshman", 0.26f, lateral: -1.5f),
+            new Slot("Squirrel", 0.36f),
+            new Slot("Squirrel", 0.38f, flip: true),
+            new Slot("StrayFrisbee", 0.47f),
+            new Slot("ConstructionPipe", 0.57f, flip: true),
+            new Slot("LostFreshman", 0.68f, lateral: 1.5f),
+            new Slot("Squirrel", 0.77f, flip: true),
+            new Slot("ConstructionPipe", 0.80f),
+            new Slot("StrayFrisbee", 0.88f, flip: true),
+        };
+
+        const string HarderGroupName = "Interactables (Harder)";
+
+        // Rows of four across the road. Picked from the gaps in BOTH layouts above (980 m lap):
+        //   23% - between the squirrel at 20% and the freshman at 26%
+        //   60% - after the second pipe at 57%, before the cookies at 63%
+        //   96% - the run back to the line, after the meal swipe at 92%
+        // If you move hazards, keep these rows ~25 m+ clear of them.
+        static readonly Slot[] ItemBoxLayout =
+        {
+            new Slot("ItemBox", 0.23f, -3f), new Slot("ItemBox", 0.23f, -1f), new Slot("ItemBox", 0.23f, 1f), new Slot("ItemBox", 0.23f, 3f),
+            new Slot("ItemBox", 0.60f, -3f), new Slot("ItemBox", 0.60f, -1f), new Slot("ItemBox", 0.60f, 1f), new Slot("ItemBox", 0.60f, 3f),
+            new Slot("ItemBox", 0.96f, -3f), new Slot("ItemBox", 0.96f, -1f), new Slot("ItemBox", 0.96f, 1f), new Slot("ItemBox", 0.96f, 3f),
+        };
+
+        const string ItemBoxGroupName = "Item Boxes";
         const string RaceScene = "Assets/Scenes/Alumni Lawn Scenery.unity";
 
-        static RaceTrack FindReadyTrack()
+        // Speed a hazard is timed for: a little over the scooter's top speed, for boosts.
+        const float RacerSpeed = 15f;
+
+        [MenuItem("CommodoreCircuit/Interactables/Place Interactables On Race Track")]
+        static void Place()
+        {
+            var track = ReadyTrack();
+            if (track == null) return;
+            if (!ReplaceGroup(track.gameObject.scene, GroupName, out var group)) return;
+
+            float startDistance = track.Project(track.StartPosition).Distance;
+            int placed = 0;
+            foreach (var slot in Layout)
+                if (PlaceSlot(track, group.transform, startDistance, slot)) placed++;
+
+            Selection.activeGameObject = group;
+            EditorSceneManager.MarkSceneDirty(group.scene);
+            Debug.Log($"[Commodore Circuit] Placed {placed} interactables around the {track.LapLength:F0} m lap. Drag waypoints to adjust hazard paths.", group);
+        }
+
+        [MenuItem("CommodoreCircuit/Interactables/Make Track Harder")]
+        static void MakeHarder()
+        {
+            var track = ReadyTrack();
+            if (track == null) return;
+            if (!ReplaceGroup(track.gameObject.scene, HarderGroupName, out var group)) return;
+
+            float startDistance = track.Project(track.StartPosition).Distance;
+            int placed = 0;
+            foreach (var slot in HarderLayout)
+                if (PlaceSlot(track, group.transform, startDistance, slot)) placed++;
+
+            int retimed = 0;
+            foreach (var path in Object.FindObjectsByType<PathMover>(FindObjectsSortMode.None))
+                if (Retime(path)) retimed++;
+
+            Selection.activeGameObject = group;
+            EditorSceneManager.MarkSceneDirty(group.scene);
+            Debug.Log($"[Commodore Circuit] Added {placed} hazards and retimed {retimed} so they're mid-road when you arrive. Save the scene to keep it.", group);
+        }
+
+        [MenuItem("CommodoreCircuit/Interactables/Place Item Boxes On Race Track")]
+        static void PlaceItemBoxes()
+        {
+            var track = ReadyTrack();
+            if (track == null) return;
+            if (!ReplaceGroup(track.gameObject.scene, ItemBoxGroupName, out var group)) return;
+            int placed = PlaceItemBoxes(track, group);
+            Selection.activeGameObject = group;
+            Debug.Log($"[Commodore Circuit] Placed {placed} item boxes. Save the scene to keep them.", group);
+        }
+
+        static int PlaceItemBoxes(RaceTrack track, GameObject group)
+        {
+            // Item boxes from before they had their own group lived under "Interactables"; clear those out.
+            foreach (var root in group.scene.GetRootGameObjects())
+            {
+                if (root.name != GroupName) continue;
+                var old = new System.Collections.Generic.List<GameObject>();
+                foreach (Transform child in root.transform)
+                    if (child.GetComponent<ItemBox>() != null) old.Add(child.gameObject);
+                foreach (var go in old) Undo.DestroyObjectImmediate(go);
+            }
+
+            float startDistance = track.Project(track.StartPosition).Distance;
+            int placed = 0;
+            foreach (var slot in ItemBoxLayout)
+                if (PlaceSlot(track, group.transform, startDistance, slot)) placed++;
+            EditorSceneManager.MarkSceneDirty(group.scene);
+            return placed;
+        }
+
+        // Command-line entry point: opens the race scene, (re)places the item boxes, saves. No dialogs.
+        // Unity -batchmode -quit -projectPath . -executeMethod CommodoreCircuit.Interactables.EditorTools.InteractableTrackPlacer.BatchPlaceItemBoxes
+        static void BatchPlaceItemBoxes()
+        {
+            var scene = EditorSceneManager.OpenScene(RaceScene, OpenSceneMode.Single);
+            var track = Object.FindFirstObjectByType<RaceTrack>();
+            if (track == null) { Debug.LogError("[Commodore Circuit] No RaceTrack in " + RaceScene); return; }
+            track.Load();
+            if (!track.IsReady) { Debug.LogError("[Commodore Circuit] RaceTrack has no data."); return; }
+
+            foreach (var root in scene.GetRootGameObjects())
+                if (root.name == ItemBoxGroupName) Object.DestroyImmediate(root);
+            Physics.SyncTransforms();
+            var group = new GameObject(ItemBoxGroupName);
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(group, scene);
+
+            int placed = PlaceItemBoxes(track, group);
+            EditorSceneManager.SaveScene(scene);
+            Debug.Log($"[Commodore Circuit] Placed {placed} item boxes in {RaceScene} and saved it.");
+        }
+
+        // Proximity hazards: start the run early enough that the hazard is about halfway
+        // across when a racer at full speed arrives. tell + half the crossing, times speed.
+        static bool Retime(PathMover path)
+        {
+            if (path.activation != PathMover.Activation.Proximity || path.waypoints == null || path.speed <= 0f) return false;
+            float length = 0f;
+            for (int i = 1; i < path.waypoints.Length; i++)
+                if (path.waypoints[i - 1] && path.waypoints[i])
+                    length += Vector3.Distance(path.waypoints[i - 1].position, path.waypoints[i].position);
+            float radius = (path.tellDuration + 0.5f * length / path.speed) * RacerSpeed;
+            Undo.RecordObject(path, "Make Track Harder");
+            path.triggerRadius = Mathf.Round(Mathf.Clamp(radius, 12f, 45f));
+            // Shorter rests, so the next racer along doesn't get a free pass.
+            path.cooldown = Mathf.Min(path.cooldown, 1.5f);
+            if (PrefabUtility.IsPartOfPrefabInstance(path)) PrefabUtility.RecordPrefabInstancePropertyModifications(path);
+            return true;
+        }
+
+        static RaceTrack ReadyTrack()
         {
             var track = Object.FindFirstObjectByType<RaceTrack>();
             if (track == null)
@@ -86,101 +231,31 @@ namespace CommodoreCircuit.Interactables.EditorTools
             return track;
         }
 
-        static GameObject FindGroup(UnityEngine.SceneManagement.Scene scene)
+        // A fresh, empty root object called name. Asks before replacing one that's already there.
+        static bool ReplaceGroup(UnityEngine.SceneManagement.Scene scene, string name, out GameObject group)
         {
+            group = null;
+            GameObject existing = null;
             foreach (var root in scene.GetRootGameObjects())
-                if (root.name == GroupName) return root;
-            return null;
-        }
-
-        /// <summary>
-        /// Adds (or re-lays) just the item box rows, leaving every hazard and power-up
-        /// where it is, so hand-tuned hazard paths survive.
-        /// </summary>
-        [MenuItem("CommodoreCircuit/Interactables/Add Item Boxes Only (keep everything else)")]
-        static void AddItemBoxes()
-        {
-            var track = FindReadyTrack();
-            if (track == null) return;
-            AddItemBoxes(track);
-        }
-
-        static int AddItemBoxes(RaceTrack track)
-        {
-            var scene = track.gameObject.scene;
-            Physics.SyncTransforms();
-            var group = FindGroup(scene);
-            if (group == null)
-            {
-                group = new GameObject(GroupName);
-                Undo.RegisterCreatedObjectUndo(group, "Add Item Boxes");
-                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(group, scene);
-            }
-
-            // Clear old item boxes only.
-            var old = new System.Collections.Generic.List<GameObject>();
-            foreach (Transform child in group.transform)
-                if (child.GetComponent<ItemBox>() != null) old.Add(child.gameObject);
-            foreach (var go in old) Undo.DestroyObjectImmediate(go);
-
-            float startDistance = track.Project(track.StartPosition).Distance;
-            int placed = 0;
-            foreach (var slot in Layout)
-                if (slot.prefab == ItemBoxPrefab && PlaceSlot(track, group, slot, startDistance)) placed++;
-
-            EditorSceneManager.MarkSceneDirty(scene);
-            Debug.Log($"[Commodore Circuit] Placed {placed} item boxes (removed {old.Count} old ones). Everything else was left alone.", group);
-            return placed;
-        }
-
-        // Command-line entry point: opens the race scene, adds the item boxes, saves.
-        // Unity -batchmode -quit -projectPath . -executeMethod CommodoreCircuit.Interactables.EditorTools.InteractableTrackPlacer.BatchAddItemBoxes
-        static void BatchAddItemBoxes()
-        {
-            var scene = EditorSceneManager.OpenScene(RaceScene, OpenSceneMode.Single);
-            var track = Object.FindFirstObjectByType<RaceTrack>();
-            if (track == null) { Debug.LogError("[Commodore Circuit] No RaceTrack in " + RaceScene); return; }
-            track.Load();
-            if (!track.IsReady) { Debug.LogError("[Commodore Circuit] RaceTrack has no data."); return; }
-            AddItemBoxes(track);
-            EditorSceneManager.SaveScene(scene);
-        }
-
-        [MenuItem("CommodoreCircuit/Interactables/Place Interactables On Race Track")]
-        static void Place()
-        {
-            var track = FindReadyTrack();
-            if (track == null) return;
-
-            var scene = track.gameObject.scene;
-            GameObject existing = FindGroup(scene);
+                if (root.name == name) { existing = root; break; }
 
             if (existing != null)
             {
                 if (!EditorUtility.DisplayDialog("Replace interactables?",
-                        $"The scene already has an \"{GroupName}\" object. Replace it with a fresh layout? (Undo works.)",
+                        $"The scene already has an \"{name}\" object. Replace it with a fresh layout? (Undo works.)",
                         "Replace", "Cancel"))
-                    return;
+                    return false;
                 Undo.DestroyObjectImmediate(existing);
             }
 
             Physics.SyncTransforms();
-            var group = new GameObject(GroupName);
+            group = new GameObject(name);
             Undo.RegisterCreatedObjectUndo(group, "Place Interactables");
             UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(group, scene);
-
-            float startDistance = track.Project(track.StartPosition).Distance;
-            int placed = 0;
-
-            foreach (var slot in Layout)
-                if (PlaceSlot(track, group, slot, startDistance)) placed++;
-
-            Selection.activeGameObject = group;
-            EditorSceneManager.MarkSceneDirty(scene);
-            Debug.Log($"[Commodore Circuit] Placed {placed} interactables around the {track.LapLength:F0} m lap. Drag waypoints to adjust hazard paths.", group);
+            return true;
         }
 
-        static bool PlaceSlot(RaceTrack track, GameObject group, Slot slot, float startDistance)
+        static bool PlaceSlot(RaceTrack track, Transform group, float startDistance, Slot slot)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{InteractablePaths.Prefabs}/{slot.prefab}.prefab");
             if (prefab == null)
@@ -194,16 +269,18 @@ namespace CommodoreCircuit.Interactables.EditorTools
             Vector3 forward = here.Forward.sqrMagnitude > 0.001f ? here.Forward : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
             Quaternion facing = Quaternion.LookRotation(forward, Vector3.up);
+            float lateral = Mathf.Clamp(slot.lateral, -(here.HalfWidth - 1f), here.HalfWidth - 1f);
 
-            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group.transform);
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, group);
             go.name = $"{slot.prefab} @ {slot.lapFraction:P0}";
 
             var path = go.GetComponent<PathMover>();
             if (path != null)
             {
                 // Hazards: prefab waypoints run along the root's local X, so facing the
-                // race direction makes them cross the road left to right.
-                go.transform.SetPositionAndRotation(Ground(centre), facing);
+                // race direction makes them cross the road left to right (flipped: right to left).
+                if (slot.flip) facing *= Quaternion.Euler(0f, 180f, 0f);
+                go.transform.SetPositionAndRotation(Ground(centre + right * lateral), facing);
                 float span = slot.prefab == "LostFreshman"
                     ? here.HalfWidth * 0.6f          // wanders in the road, doesn't cross it
                     : here.HalfWidth + 1.5f;         // starts just off the edge, out of the way
@@ -211,10 +288,8 @@ namespace CommodoreCircuit.Interactables.EditorTools
             }
             else
             {
-                float lateral = Mathf.Clamp(slot.lateral, -(here.HalfWidth - 1f), here.HalfWidth - 1f);
                 go.transform.SetPositionAndRotation(Ground(centre + right * lateral) + Vector3.up * 0.85f, facing);
             }
-            Undo.RegisterCreatedObjectUndo(go, "Place Interactables");
             return true;
         }
 

@@ -44,6 +44,10 @@ namespace CommodoreCircuit.Scooter
 
         private bool cookieFlameShown;
 
+        // Bots copy these so their sparks and flame match the player's (BotRacerEffects).
+        public ParticleSystem DriftSparks => driftSparks;
+        public ParticleSystem BoostFlame => boostFlame;
+
         private ScooterController.BoostTier shownSparkTier = (ScooterController.BoostTier)(-1);
         private ScooterController.BoostTier shownFlameTier = (ScooterController.BoostTier)(-1);
 

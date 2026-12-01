@@ -38,11 +38,16 @@ namespace CommodoreCircuit.Interactables
         int bounces;
         static readonly Collider[] Overlaps = new Collider[16];
 
-        public void Launch(Vector3 dir, bool isOwner)
+        IRacerEffects shooter;
+
+        /// <param name="isOwner">True on the headset of the player who fired it: only that copy deals hits.</param>
+        /// <param name="firedBy">The shooter's own racer, which the ball never hits.</param>
+        public void Launch(Vector3 dir, bool isOwner, IRacerEffects firedBy = null)
         {
             dir.y = 0f;
             direction = dir.sqrMagnitude > 1e-4f ? dir.normalized : transform.forward;
             owner = isOwner;
+            shooter = firedBy;
         }
 
         void Awake()
@@ -97,13 +102,17 @@ namespace CommodoreCircuit.Interactables
                 if (hazard != null) { hazard.Bonk(); return true; }
             }
 
-            // Our own scooter: only other players' cannonballs can reach it, and the
-            // hit itself arrives from the shooter over the network, so just pop.
-            if (!owner && age > 0.15f)
+            // Racers on this headset: our own scooter and the bots. The shooter's copy hits
+            // bots directly. Our own scooter can only be reached by another player's ball,
+            // and that hit arrives from the shooter over the network, so this copy just pops.
+            float r2 = racerHitRadius * racerHitRadius;
+            foreach (var racer in RacerEffects.All)
             {
-                float r2 = racerHitRadius * racerHitRadius;
-                foreach (var racer in RacerEffects.All)
-                    if ((racer.transform.position + Vector3.up * 0.7f - pos).sqrMagnitude < r2) return true;
+                if (racer == null || ReferenceEquals(racer, shooter)) continue;
+                if ((racer.transform.position + Vector3.up * 0.7f - pos).sqrMagnitude >= r2) continue;
+                if (owner)
+                    racer.ApplyHazard(new HazardHit { slowDuration = slowDuration, slowMultiplier = slowMultiplier });
+                return true;
             }
 
             // Other players.

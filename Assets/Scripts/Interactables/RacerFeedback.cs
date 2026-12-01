@@ -4,13 +4,22 @@ using UnityEngine;
 namespace CommodoreCircuit.Interactables
 {
     /// <summary>
-    /// What the rider sees and hears when hazards and power-ups affect them. Listens to
-    /// <see cref="RacerEffects"/> and never moves the scooter or the camera.
+    /// What the rider sees and hears when hazards and power-ups affect them, on top of
+    /// what other scripts already do. Listens to <see cref="RacerEffects"/> and never
+    /// moves the scooter or the camera.
     ///
-    ///   Hit            - red glow around the edge of view, fading out fast, plus a "bonk"
-    ///   Shield         - gold ring on the ground around the scooter while it lasts
-    ///   Shield blocks  - gold edge glow, the ring bursts outward, a "ding"
-    ///   Speed cookie   - rising whoosh (the boost flame is ScooterBoostEffects)
+    ///   Hit            - red glow around the edge of view, fading out fast
+    ///   Shield blocks  - gold edge glow and a "ding"
+    ///   Shield runs out - a falling two-note tone
+    ///
+    /// Left to other scripts (so nothing doubles up):
+    ///   - the shield itself and its burst: Scooter.ScooterShieldBubble
+    ///   - the spin on a hit: Scooter.ScooterSpinOut
+    ///   - hazard and pickup sounds: the Hazard's Hit Audio / PowerUp's Pickup Audio
+    ///     (CommodoreCircuit > Interactables > Add Sounds To Interactable Prefabs). A hit
+    ///     from something with no sound of its own (another player's cannonball) gets a
+    ///     placeholder "bonk" here instead.
+    ///   - the Speed Cookie flame: Scooter.ScooterBoostEffects
     ///
     /// VR comfort: the edge glow only tints the outside of your view and never covers
     /// the centre, and nothing shakes. Haptics come from RacerEffects.
@@ -26,20 +35,11 @@ namespace CommodoreCircuit.Interactables
         [Tooltip("Metres in front of the eyes. Must stay beyond the camera's near clip plane.")]
         public float glowDistance = 0.3f;
 
-        [Header("Shield ring")]
-        public Color shieldColor = new Color(1f, 0.8f, 0.2f, 0.7f);
-        public float ringRadius = 1.1f;
-        public float ringPulseSpeed = 4f;
-        public float burstSeconds = 0.45f;
-        [Tooltip("The last few seconds of the shield, the ring blinks as a warning.")]
-        public float warnSeconds = 2f;
-
         [Header("Sounds (generated tones until real ones are assigned)")]
-        public AudioClip hitClip;
+        [Tooltip("Only for hits from something with no sound of its own, e.g. another player's cannonball.")]
+        public AudioClip fallbackHitClip;
         public AudioClip blockClip;
-        public AudioClip shieldOnClip;
         public AudioClip shieldOffClip;
-        public AudioClip boostClip;
         [Range(0f, 1f)] public float volume = 0.7f;
 
         RacerEffects effects;
@@ -50,12 +50,9 @@ namespace CommodoreCircuit.Interactables
         Color glowColor;
         float glowT = -1f;
         Camera glowCamera;
+        bool blocked;
 
-        Transform ring;
-        Material ringMat;
-        float burstT = -1f;
-
-        static Texture2D edgeTexture, ringTexture;
+        static Texture2D edgeTexture;
 
         void Awake()
         {
@@ -64,17 +61,14 @@ namespace CommodoreCircuit.Interactables
             audioSource.playOnAwake = false;
             audioSource.spatialBlend = 0f;
 
-            if (hitClip == null) hitClip = RaceTones.Get(0.06f, 392f, 262f, 175f);
+            if (fallbackHitClip == null) fallbackHitClip = RaceTones.Get(0.06f, 392f, 262f, 175f);
             if (blockClip == null) blockClip = RaceTones.Get(0.06f, 1568f, 1175f, 1568f);
-            if (shieldOnClip == null) shieldOnClip = RaceTones.Get(0.07f, 587f, 784f, 1175f);
             if (shieldOffClip == null) shieldOffClip = RaceTones.Get(0.08f, 784f, 523f);
-            if (boostClip == null) boostClip = RaceTones.Get(0.045f, 523f, 659f, 784f, 1047f, 1319f);
         }
 
         void OnEnable()
         {
             effects.onHit.AddListener(OnHit);
-            effects.onBoost.AddListener(OnBoost);
             effects.onShieldStart.AddListener(OnShieldStart);
             effects.onShieldBlocked.AddListener(OnShieldBlocked);
             effects.onShieldEnd.AddListener(OnShieldEnd);
@@ -83,49 +77,39 @@ namespace CommodoreCircuit.Interactables
         void OnDisable()
         {
             effects.onHit.RemoveListener(OnHit);
-            effects.onBoost.RemoveListener(OnBoost);
             effects.onShieldStart.RemoveListener(OnShieldStart);
             effects.onShieldBlocked.RemoveListener(OnShieldBlocked);
             effects.onShieldEnd.RemoveListener(OnShieldEnd);
             if (glow != null) glow.gameObject.SetActive(false);
-            if (ring != null) ring.gameObject.SetActive(false);
         }
 
         void OnDestroy()
         {
             if (glow != null) Destroy(glow.gameObject);
-            if (ring != null) Destroy(ring.gameObject);
             if (glowMat != null) Destroy(glowMat);
-            if (ringMat != null) Destroy(ringMat);
         }
 
         // ------------------------------------------------------------ events
 
         void OnHit(HazardHit hit)
         {
-            Play(hitClip);
+            bool hasOwnSound = hit.source != null && hit.source.hitAudio != null && hit.source.hitAudio.clip != null;
+            if (!hasOwnSound) Play(fallbackHitClip);
             Flash(hitColor);
         }
 
-        void OnBoost(float duration) => Play(boostClip);
-
-        void OnShieldStart()
-        {
-            Play(shieldOnClip);
-            burstT = -1f;
-            EnsureRing();
-        }
+        void OnShieldStart() => blocked = false;
 
         void OnShieldBlocked()
         {
+            blocked = true;
             Play(blockClip);
             Flash(blockColor);
-            burstT = 0f;        // the ring bursts outward and fades
         }
 
         void OnShieldEnd()
         {
-            if (burstT < 0f) Play(shieldOffClip);   // ran out (a block already made its own sound)
+            if (!blocked) Play(shieldOffClip);   // ran out (a block already made its own sound)
         }
 
         void Play(AudioClip clip)
@@ -166,27 +150,7 @@ namespace CommodoreCircuit.Interactables
             return true;
         }
 
-        // ------------------------------------------------------------ shield ring
-
-        void EnsureRing()
-        {
-            if (ring == null)
-            {
-                ringMat = MakeFxMaterial(RingTexture());
-                if (ringMat == null) return;
-                // Its own root object (not a scooter child) so RemoteRacerVisual never copies it.
-                ring = MakeQuad("Shield Ring", ringMat);
-            }
-            ring.gameObject.SetActive(true);
-        }
-
         void LateUpdate()
-        {
-            UpdateGlow();
-            UpdateRing();
-        }
-
-        void UpdateGlow()
         {
             if (glowT < 0f || glow == null) return;
             glowT += Time.deltaTime;
@@ -197,35 +161,6 @@ namespace CommodoreCircuit.Interactables
             c.a *= Mathf.Clamp01(a);
             SetColor(glowMat, c);
             if (k >= 1f) { glowT = -1f; glow.gameObject.SetActive(false); }
-        }
-
-        void UpdateRing()
-        {
-            if (ring == null || !ring.gameObject.activeSelf) return;
-
-            ring.SetPositionAndRotation(transform.position + Vector3.up * 0.04f, Quaternion.Euler(90f, 0f, 0f));
-
-            if (burstT >= 0f)
-            {
-                burstT += Time.deltaTime;
-                float k = Mathf.Clamp01(burstT / burstSeconds);
-                ring.localScale = Vector3.one * (ringRadius * 2f * (1f + k * 1.5f));
-                var c = shieldColor;
-                c.a *= 1f - k;
-                SetColor(ringMat, c);
-                if (k >= 1f) { burstT = -1f; ring.gameObject.SetActive(false); }
-                return;
-            }
-
-            if (!effects.IsShielded) { ring.gameObject.SetActive(false); return; }
-
-            float left = effects.ShieldTimeLeft;
-            bool blink = left < warnSeconds && Mathf.Repeat(Time.time * 6f, 1f) < 0.35f;
-            float pulse = 0.75f + 0.25f * Mathf.Sin(Time.time * ringPulseSpeed);
-            ring.localScale = Vector3.one * (ringRadius * 2f * (0.97f + 0.03f * pulse));
-            var col = shieldColor;
-            col.a *= blink ? 0.2f : pulse;
-            SetColor(ringMat, col);
         }
 
         // ------------------------------------------------------------ helpers
@@ -294,26 +229,6 @@ namespace CommodoreCircuit.Interactables
             }
             edgeTexture.Apply();
             return edgeTexture;
-        }
-
-        /// <summary>White ring with a soft inner glow; clear outside.</summary>
-        static Texture2D RingTexture()
-        {
-            if (ringTexture != null) return ringTexture;
-            const int n = 128;
-            ringTexture = new Texture2D(n, n, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp, name = "ShieldRing" };
-            for (int y = 0; y < n; y++)
-            for (int x = 0; x < n; x++)
-            {
-                float u = (x + 0.5f) / n * 2f - 1f, v = (y + 0.5f) / n * 2f - 1f;
-                float d = Mathf.Sqrt(u * u + v * v);                    // 0 centre, 1 at the ring's edge
-                float band = Mathf.Clamp01(1f - Mathf.Abs(d - 0.9f) / 0.07f);
-                float inner = d < 0.9f ? Mathf.SmoothStep(0f, 0.25f, d / 0.9f) : 0f;
-                float a = Mathf.Max(band, inner);
-                ringTexture.SetPixel(x, y, new Color(1f, 1f, 1f, a));
-            }
-            ringTexture.Apply();
-            return ringTexture;
         }
     }
 }

@@ -206,10 +206,12 @@ namespace CommodoreCircuit.Interactables
             {
                 case ItemType.SpeedCookie:
                     effects?.ApplyBoost(cookieBoostMultiplier, cookieBoostDuration);
+                    PlayPickupSound(type, RaceTones.Get(0.045f, 523f, 659f, 784f, 1047f, 1319f));
                     break;
 
                 case ItemType.MealSwipe:
                     effects?.GrantShield(shieldDuration);
+                    PlayPickupSound(type, RaceTones.Get(0.07f, 587f, 784f, 1175f));
                     break;
 
                 case ItemType.Cannon:
@@ -231,6 +233,19 @@ namespace CommodoreCircuit.Interactables
                     break;
                 }
             }
+        }
+
+        // Same sound as grabbing that power-up off the track (its PowerUp's Pickup Audio),
+        // so it follows whatever clip the team assigns. Falls back to a generated tone.
+        void PlayPickupSound(ItemType type, AudioClip fallback)
+        {
+            var catalog = ItemCatalog.Instance;
+            var prefab = catalog != null ? catalog.PrefabFor(type) : null;
+            var powerUp = prefab != null ? prefab.GetComponentInChildren<PowerUp>(true) : null;
+            var source = powerUp != null ? powerUp.pickupAudio : null;
+            AudioClip clip = source != null && source.clip != null ? source.clip : fallback;
+            float vol = source != null && source.clip != null ? source.volume : 0.7f;
+            if (clip != null) audioSource.PlayOneShot(clip, vol);
         }
 
         // ------------------------------------------------------------ display

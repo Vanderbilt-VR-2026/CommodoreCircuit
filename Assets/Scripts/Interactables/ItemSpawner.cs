@@ -27,7 +27,7 @@ namespace CommodoreCircuit.Interactables
                     if (catalog.cannonball == null) return;
                     var ball = Object.Instantiate(catalog.cannonball, position, facing);
                     var projectile = ball.GetComponent<ItemProjectile>();
-                    if (projectile != null) projectile.Launch(direction, owner);
+                    if (projectile != null) projectile.Launch(direction, owner, user);
                     break;
 
                 case ItemType.Textbook:

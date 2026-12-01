@@ -51,7 +51,9 @@ namespace CommodoreCircuit.Interactables
 
         void OnHit(Transform racer)
         {
-            AudioSource.PlayClipAtPoint(RaceTones.Get(0.06f, 196f, 147f), transform.position, 0.8f);
+            // A racer driving into it gets RacerFeedback's hit sound; only a cannonball bonk (no racer) sounds here.
+            if (racer == null)
+                AudioSource.PlayClipAtPoint(RaceTones.Get(0.06f, 196f, 147f), transform.position, 0.8f);
             Destroy(gameObject);
         }
 
