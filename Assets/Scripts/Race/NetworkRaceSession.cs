@@ -299,7 +299,9 @@ namespace CommodoreCircuit.Race
                 PlayerRef p = r.Player;
                 into.Add(new RaceStanding
                 {
-                    DisplayName = $"Player {p.PlayerId}",
+                    DisplayName = FusionPlayerSpawnerAndLobbyController.Instance
+                        ? FusionPlayerSpawnerAndLobbyController.Instance.NameFor(p)
+                        : $"Player {p.PlayerId}",
                     Color = FusionNetworkPlayer.ColorForPlayer(p),
                     IsLocal = p == Runner.LocalPlayer,
                     Finished = r.Finished,
