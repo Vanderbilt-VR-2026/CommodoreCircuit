@@ -102,6 +102,16 @@ namespace CommodoreCircuit.Race
             }
         }
 
+        /// <summary>Adds the body centre (0.7 m up) of every other player's racer to <paramref name="into"/>.</summary>
+        public static void GetRemoteBodies(List<Vector3> into)
+        {
+            foreach (var r in All)
+            {
+                if (!r || !r.IsLive || r.HasStateAuthority || r.GetComponent<FusionNetworkPlayer>()) continue;
+                into.Add(r.transform.position + Vector3.up * 0.7f);
+            }
+        }
+
         /// <summary>The nearest other player's racer whose body is within <paramref name="radius"/> of <paramref name="point"/>.</summary>
         public static NetworkRacer FindRemoteNear(Vector3 point, float radius)
         {

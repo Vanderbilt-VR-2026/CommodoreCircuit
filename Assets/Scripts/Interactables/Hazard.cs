@@ -23,6 +23,8 @@ namespace CommodoreCircuit.Interactables
         public float knockback = 0f;
         [Tooltip("The same racer can't be hit again by this hazard for this long.")]
         public float rehitCooldown = 1.5f;
+        [Tooltip("Thrown items (the Commodore Cannon) stop on it and knock it. Off for things a cannonball should fly straight through, like a sprinkler's water.")]
+        public bool stopsItems = true;
 
         [Header("Feedback")]
         public AudioSource hitAudio;

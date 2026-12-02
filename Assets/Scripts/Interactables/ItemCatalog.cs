@@ -3,7 +3,8 @@ using UnityEngine;
 
 namespace CommodoreCircuit.Interactables
 {
-    public enum ItemType : byte { None, SpeedCookie, MealSwipe, Cannon, Textbook }
+    // Sent over the network as a byte: only ever add new items at the end.
+    public enum ItemType : byte { None, SpeedCookie, MealSwipe, Cannon, Textbook, Frisbee }
 
     /// <summary>
     /// Everything the item system spawns at runtime, in one asset under Resources so
@@ -22,6 +23,7 @@ namespace CommodoreCircuit.Interactables
         [Header("Spawned when used (also shown while held)")]
         public GameObject cannonball;
         public GameObject textbook;
+        public GameObject frisbee;
 
         [Header("Effects")]
         [Tooltip("Transparent unlit material (URP Particles/Unlit). Copied for the hit flash and shield ring.")]
@@ -57,6 +59,7 @@ namespace CommodoreCircuit.Interactables
                 case ItemType.MealSwipe: return mealSwipe;
                 case ItemType.Cannon: return cannonball;
                 case ItemType.Textbook: return textbook;
+                case ItemType.Frisbee: return frisbee;
                 default: return null;
             }
         }
@@ -69,6 +72,7 @@ namespace CommodoreCircuit.Interactables
                 case ItemType.MealSwipe: return "MEAL SWIPE";
                 case ItemType.Cannon: return "COMMODORE CANNON";
                 case ItemType.Textbook: return "TEXTBOOK";
+                case ItemType.Frisbee: return "FRISBEE";
                 default: return "";
             }
         }

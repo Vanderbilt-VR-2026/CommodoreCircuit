@@ -24,9 +24,11 @@ namespace CommodoreCircuit.Interactables
             switch (type)
             {
                 case ItemType.Cannon:
-                    if (catalog.cannonball == null) return;
-                    var ball = Object.Instantiate(catalog.cannonball, position, facing);
-                    var projectile = ball.GetComponent<ItemProjectile>();
+                case ItemType.Frisbee:
+                    var prefab = type == ItemType.Cannon ? catalog.cannonball : catalog.frisbee;
+                    if (prefab == null) return;
+                    var thrown = Object.Instantiate(prefab, position, facing);
+                    var projectile = thrown.GetComponent<ItemProjectile>();
                     if (projectile != null) projectile.Launch(direction, owner, user);
                     break;
 

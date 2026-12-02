@@ -37,6 +37,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             made += MakePrefab("ItemBox", overwrite, root => BuildItemBox(root, boxMat, font));
             made += MakePrefab("CommodoreCannonball", overwrite, root => BuildCannonball(root, gold, ink, trailMat));
             made += MakePrefab("TextbookTrap", overwrite, root => BuildTextbook(root, ink, paper, gold, font));
+            made += MakePrefab("ThrownFrisbee", overwrite, root => BuildThrownFrisbee(root, trailMat));
 
             EnsureCatalog(fx, font);
             return made;
@@ -151,6 +152,49 @@ namespace CommodoreCircuit.Interactables.EditorTools
             root.AddComponent<TextbookTrap>().model = model;
         }
 
+        /// <summary>The Stray Frisbee's model, thrown: spins flat at handlebar height and curves toward the racer ahead.</summary>
+        static void BuildThrownFrisbee(GameObject root, Material trailMat)
+        {
+            var fbx = AssetDatabase.LoadAssetAtPath<GameObject>($"{InteractablePaths.Models}/StrayFrisbee.fbx");
+            if (fbx == null) throw new Exception($"Missing model {InteractablePaths.Models}/StrayFrisbee.fbx");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(InteractablePaths.Material);
+
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(fbx);
+            model.transform.SetParent(root.transform, false);
+            if (mat != null)
+                foreach (var r in model.GetComponentsInChildren<Renderer>(true)) r.sharedMaterial = mat;
+            foreach (var r in model.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.time = 0.25f;
+            trail.minVertexDistance = 0.05f;
+            trail.widthMultiplier = 0.3f;
+            trail.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            trail.colorGradient = new Gradient
+            {
+                colorKeys = new[] { new GradientColorKey(Gold, 0f), new GradientColorKey(Gold, 1f) },
+                alphaKeys = new[] { new GradientAlphaKey(0.8f, 0f), new GradientAlphaKey(0f, 1f) },
+            };
+            if (trailMat != null) trail.sharedMaterial = trailMat;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var p = root.AddComponent<ItemProjectile>();
+            p.speed = 22f;
+            p.hoverHeight = 0.7f;              // handlebar height, never face height
+            p.radius = 0.25f;
+            p.lifetime = 3.5f;
+            p.maxBounces = 0;                  // breaks on the first wall
+            p.slowDuration = 0.9f;             // a bit softer than the cannon, but it finds you
+            p.slowMultiplier = 0.45f;
+            p.homingTurnRate = 110f;
+            p.homingRange = 30f;
+            p.homingCone = 50f;
+            p.spinner = InteractableUtil.FindDeep(model.transform, "Disc") ?? model.transform;
+            p.spinSpeed = 900f;
+            p.spinAxis = Vector3.up;
+        }
+
         // ------------------------------------------------------------------ catalog
 
         static void EnsureCatalog(Material fx, TMP_FontAsset font)
@@ -166,6 +210,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             catalog.mealSwipe = LoadPrefab("MealSwipe");
             catalog.cannonball = LoadPrefab("CommodoreCannonball");
             catalog.textbook = LoadPrefab("TextbookTrap");
+            catalog.frisbee = LoadPrefab("ThrownFrisbee");
             catalog.fxMaterial = fx;
             catalog.labelFont = font;
             EditorUtility.SetDirty(catalog);
@@ -198,7 +243,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             return mat;
         }
 
-        static Material MakeTransparentUnlit(string name, Color color, bool cullOff)
+        internal static Material MakeTransparentUnlit(string name, Color color, bool cullOff)
         {
             var shader = Shader.Find("Universal Render Pipeline/Particles/Unlit") ?? Shader.Find("Sprites/Default");
             var mat = new Material(shader) { name = name };
@@ -215,7 +260,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             return mat;
         }
 
-        static Material EnsureLit(string name, Color color, float metallic, float smoothness)
+        internal static Material EnsureLit(string name, Color color, float metallic, float smoothness)
         {
             string path = $"{InteractablePaths.Materials}/{name}.mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -232,7 +277,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
 
         // ------------------------------------------------------------------ helpers
 
-        static int MakePrefab(string name, bool overwrite, Action<GameObject> configure)
+        internal static int MakePrefab(string name, bool overwrite, Action<GameObject> configure)
         {
             string path = $"{InteractablePaths.Prefabs}/{name}.prefab";
             if (!overwrite && AssetDatabase.LoadAssetAtPath<GameObject>(path) != null) return 0;
@@ -249,10 +294,10 @@ namespace CommodoreCircuit.Interactables.EditorTools
             return 1;
         }
 
-        static Transform Cube(string name, Transform parent, Vector3 pos, Vector3 size, Material mat) =>
+        internal static Transform Cube(string name, Transform parent, Vector3 pos, Vector3 size, Material mat) =>
             Primitive(PrimitiveType.Cube, name, parent, pos, size, mat);
 
-        static Transform Primitive(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
+        internal static Transform Primitive(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
         {
             var go = GameObject.CreatePrimitive(type);
             go.name = name;
@@ -265,7 +310,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             return go.transform;
         }
 
-        static void EnsureFolder(string path)
+        internal static void EnsureFolder(string path)
         {
             if (AssetDatabase.IsValidFolder(path)) return;
             int slash = path.LastIndexOf('/');

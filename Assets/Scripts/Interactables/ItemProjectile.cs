@@ -1,11 +1,14 @@
+using System.Collections.Generic;
 using CommodoreCircuit.Race;
 using UnityEngine;
 
 namespace CommodoreCircuit.Interactables
 {
     /// <summary>
-    /// The Commodore Cannon's gold cannonball. Skims along the ground, bounces off
-    /// walls a few times, and pops on the first racer, hazard or trap it reaches.
+    /// A thrown item: the Commodore Cannon's gold cannonball (skims along the ground,
+    /// bounces off walls a few times) or the frisbee (handlebar height, curves toward
+    /// the nearest racer ahead, breaks on walls). Pops on the first racer, hazard or
+    /// trap it reaches.
     ///
     /// Every client flies its own copy (see <see cref="ItemSpawner"/>). Only the
     /// owner's copy sends the hit to the struck player; the other copies just pop
@@ -27,10 +30,20 @@ namespace CommodoreCircuit.Interactables
         [Tooltip("How close (m) the ball must pass to a racer's body to count as a hit.")]
         public float racerHitRadius = 0.9f;
 
+        [Header("Homing (0 = flies straight)")]
+        [Tooltip("Degrees per second it can turn toward the nearest racer ahead.")]
+        public float homingTurnRate = 0f;
+        [Tooltip("Only racers within this distance (m)...")]
+        public float homingRange = 30f;
+        [Tooltip("...and within this many degrees of its heading are chased.")]
+        public float homingCone = 50f;
+
         [Header("Look")]
         [Tooltip("Spun while flying. Defaults to the first child.")]
         public Transform spinner;
         public float spinSpeed = 720f;
+        [Tooltip("Local axis it spins around: right = rolls like a ball, up = spins flat like a frisbee.")]
+        public Vector3 spinAxis = Vector3.right;
 
         bool owner;
         Vector3 direction = Vector3.forward;
@@ -63,6 +76,7 @@ namespace CommodoreCircuit.Interactables
 
             Vector3 pos = transform.position;
             float step = speed * dt;
+            if (homingTurnRate > 0f) Home(pos, dt);
 
             if (Physics.SphereCast(pos, radius, direction, out RaycastHit hit, step, ~0, QueryTriggerInteraction.Ignore)
                 && IsWall(hit))
@@ -87,9 +101,40 @@ namespace CommodoreCircuit.Interactables
             else { Pop(); return; }
 
             transform.SetPositionAndRotation(pos, Quaternion.LookRotation(direction, Vector3.up));
-            if (spinner != null) spinner.Rotate(Vector3.right, spinSpeed * dt, Space.Self);
+            if (spinner != null) spinner.Rotate(spinAxis, spinSpeed * dt, Space.Self);
 
             if (CheckHits(pos)) Pop();
+        }
+
+        static readonly List<Vector3> Targets = new List<Vector3>();
+
+        // Curve toward the nearest racer in front: bots and our own scooter on this headset,
+        // plus the other players. Every headset's copy steers the same way, near enough.
+        void Home(Vector3 pos, float dt)
+        {
+            Targets.Clear();
+            foreach (var racer in RacerEffects.All)
+                if (racer != null && !ReferenceEquals(racer, shooter))
+                    Targets.Add(racer.transform.position + Vector3.up * 0.7f);
+            NetworkRacer.GetRemoteBodies(Targets);
+
+            float cosCone = Mathf.Cos(homingCone * Mathf.Deg2Rad);
+            float best = homingRange * homingRange;
+            Vector3 aim = Vector3.zero;
+            foreach (var t in Targets)
+            {
+                Vector3 to = t - pos;
+                to.y = 0f;
+                float d2 = to.sqrMagnitude;
+                if (d2 >= best || d2 < 0.01f) continue;
+                if (Vector3.Dot(to / Mathf.Sqrt(d2), direction) < cosCone) continue;   // behind or off to the side
+                best = d2;
+                aim = to;
+            }
+            if (aim == Vector3.zero) return;
+            direction = Vector3.RotateTowards(direction, aim.normalized, homingTurnRate * Mathf.Deg2Rad * dt, 0f);
+            direction.y = 0f;
+            direction.Normalize();
         }
 
         bool CheckHits(Vector3 pos)
@@ -99,7 +144,7 @@ namespace CommodoreCircuit.Interactables
             for (int i = 0; i < count; i++)
             {
                 var hazard = Overlaps[i].GetComponentInParent<Hazard>();
-                if (hazard != null) { hazard.Bonk(); return true; }
+                if (hazard != null && hazard.stopsItems) { hazard.Bonk(); return true; }
             }
 
             // Racers on this headset: our own scooter and the bots. The shooter's copy hits

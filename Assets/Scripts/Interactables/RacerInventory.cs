@@ -28,12 +28,13 @@ namespace CommodoreCircuit.Interactables
         public Vector2 mealSwipeWeight = new Vector2(35f, 15f);
         public Vector2 cannonWeight = new Vector2(10f, 35f);
         public Vector2 textbookWeight = new Vector2(30f, 10f);
+        public Vector2 frisbeeWeight = new Vector2(15f, 25f);
 
         [Header("Using items")]
         public float cookieBoostMultiplier = 1.4f;
         public float cookieBoostDuration = 2f;
         public float shieldDuration = 8f;
-        [Tooltip("Cannonballs start this far ahead of the scooter (m).")]
+        [Tooltip("Cannonballs and frisbees start this far ahead of the scooter (m).")]
         public float cannonSpawnAhead = 1.6f;
         [Tooltip("Textbooks land this far behind the scooter (m).")]
         public float textbookDropBehind = 1.6f;
@@ -56,7 +57,7 @@ namespace CommodoreCircuit.Interactables
         /// <summary>Raised when the held item changes (including to None when used).</summary>
         public event Action<ItemType> HeldChanged;
 
-        static readonly ItemType[] AllItems = { ItemType.SpeedCookie, ItemType.MealSwipe, ItemType.Cannon, ItemType.Textbook };
+        static readonly ItemType[] AllItems = { ItemType.SpeedCookie, ItemType.MealSwipe, ItemType.Cannon, ItemType.Textbook, ItemType.Frisbee };
         readonly List<RaceStanding> standings = new List<RaceStanding>();
         readonly Dictionary<ItemType, GameObject> displays = new Dictionary<ItemType, GameObject>();
 
@@ -138,11 +139,16 @@ namespace CommodoreCircuit.Interactables
             float meal = Mathf.Lerp(mealSwipeWeight.x, mealSwipeWeight.y, back);
             float cannon = Mathf.Lerp(cannonWeight.x, cannonWeight.y, back);
             float book = Mathf.Lerp(textbookWeight.x, textbookWeight.y, back);
-            float roll = UnityEngine.Random.value * (cookie + meal + cannon + book);
+            float frisbee = Mathf.Lerp(frisbeeWeight.x, frisbeeWeight.y, back);
+            // No frisbee prefab yet (catalog not rebuilt): leave it out rather than hand over a dud.
+            var catalog = ItemCatalog.Instance;
+            if (catalog == null || catalog.frisbee == null) frisbee = 0f;
+            float roll = UnityEngine.Random.value * (cookie + meal + cannon + book + frisbee);
             if ((roll -= cookie) < 0f) return ItemType.SpeedCookie;
             if ((roll -= meal) < 0f) return ItemType.MealSwipe;
             if ((roll -= cannon) < 0f) return ItemType.Cannon;
-            return ItemType.Textbook;
+            if ((roll -= book) < 0f) return ItemType.Textbook;
+            return ItemType.Frisbee;
         }
 
         void Update()
@@ -221,6 +227,16 @@ namespace CommodoreCircuit.Interactables
                     NetworkRacer.BroadcastItem(type, pos, forward);
                     audioSource.PlayOneShot(RaceTones.Get(0.05f, 196f, 392f, 784f), 0.8f);
                     RaceHaptics.Pulse(0.6f, 0.1f);
+                    break;
+                }
+
+                case ItemType.Frisbee:
+                {
+                    Vector3 pos = transform.position + forward * cannonSpawnAhead + Vector3.up * 0.7f;
+                    ItemSpawner.Spawn(type, pos, forward, true, effects);
+                    NetworkRacer.BroadcastItem(type, pos, forward);
+                    audioSource.PlayOneShot(RaceTones.Get(0.04f, 659f, 880f, 1175f), 0.7f);   // whoosh up
+                    RaceHaptics.Pulse(0.4f, 0.08f);
                     break;
                 }
 
