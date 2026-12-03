@@ -27,14 +27,13 @@ namespace CommodoreCircuit.Interactables.EditorTools
             EnsureFolder(InteractablePaths.Prefabs);
 
             var fx = EnsureFxMaterial();
-            var boxMat = EnsureBoxMaterial();
             var gold = EnsureLit("CC_ItemGold", Gold, 0.8f, 0.7f);
             var ink = EnsureLit("CC_ItemInk", Ink, 0f, 0.3f);
             var paper = EnsureLit("CC_ItemPaper", Paper, 0f, 0.1f);
             var font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(InteractablePaths.LabelFont);
 
             int made = 0;
-            made += MakePrefab("ItemBox", overwrite, root => BuildItemBox(root, boxMat, font));
+            made += MakePrefab("ItemBox", overwrite, root => BuildItemBoxShell(root, MysteryBoxBuilder.BuildVisual(root.transform, font)));
             made += MakePrefab("CommodoreCannonball", overwrite, root => BuildCannonball(root, gold, ink, trailMat));
             made += MakePrefab("TextbookTrap", overwrite, root => BuildTextbook(root, ink, paper, gold, font));
             made += MakePrefab("ThrownFrisbee", overwrite, root => BuildThrownFrisbee(root, trailMat));
@@ -45,7 +44,8 @@ namespace CommodoreCircuit.Interactables.EditorTools
 
         // ------------------------------------------------------------------ prefabs
 
-        static void BuildItemBox(GameObject root, Material boxMat, TMP_FontAsset font)
+        // The item box's gameplay parts round a look (MysteryBoxBuilder's black and gold box).
+        internal static void BuildItemBoxShell(GameObject root, GameObject visual)
         {
             var rb = root.AddComponent<Rigidbody>();
             rb.isKinematic = true;
@@ -54,22 +54,11 @@ namespace CommodoreCircuit.Interactables.EditorTools
             trigger.isTrigger = true;
             trigger.size = Vector3.one * 1.1f;            // a bit bigger than it looks: easy to grab in VR
 
-            var visual = new GameObject("Visual");
-            visual.transform.SetParent(root.transform, false);
-            Cube("Box", visual.transform, Vector3.zero, Vector3.one * 0.7f, boxMat);
-
-            // A "?" on all four sides. TMP text faces away from its +Z.
-            const float face = 0.352f;
-            QuestionMark(visual.transform, new Vector3(0f, 0f, face), 180f, font);
-            QuestionMark(visual.transform, new Vector3(0f, 0f, -face), 0f, font);
-            QuestionMark(visual.transform, new Vector3(face, 0f, 0f), -90f, font);
-            QuestionMark(visual.transform, new Vector3(-face, 0f, 0f), 90f, font);
-
             var box = root.AddComponent<ItemBox>();
             box.visuals = visual;
             var spin = root.AddComponent<FloatAndSpin>();
             spin.target = visual.transform;
-            spin.spinSpeed = 60f;
+            spin.spinSpeed = 45f;                          // slower than the old cube: it's a fancier box
             spin.bobHeight = 0.06f;
         }
 
