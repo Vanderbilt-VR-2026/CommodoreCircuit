@@ -318,6 +318,7 @@ MonoBehaviour:
   - {fileID: 5916698168060961947}
   - {fileID: 2553047759878215971}
   activation: 0
+  style: 2
   triggerRadius: 22
   interval: 5
   cooldown: 2

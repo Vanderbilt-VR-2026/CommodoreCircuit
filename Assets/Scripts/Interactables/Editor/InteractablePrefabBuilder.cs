@@ -68,6 +68,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             path.speed = 6f;
             path.endBehavior = PathMover.EndBehavior.PingPong;
             path.cooldown = 2.5f;
+            path.style = PathMover.RunStyle.Erratic;   // random dashes, stops and fake-outs
 
             var col = mover.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0, 0.38f, 0);
@@ -92,6 +93,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             path.endBehavior = PathMover.EndBehavior.ResetToStart;
             path.cooldown = 2f;
             path.roller = FindDeep(model.transform, "Roller");
+            path.style = PathMover.RunStyle.DropAndBounce;   // drops in, bounces, speed varies by lap
             path.rollRadius = 0.467f;
 
             var col = mover.AddComponent<CapsuleCollider>();

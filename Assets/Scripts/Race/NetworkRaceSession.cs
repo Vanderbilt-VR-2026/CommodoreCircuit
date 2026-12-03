@@ -299,7 +299,9 @@ namespace CommodoreCircuit.Race
                 PlayerRef p = r.Player;
                 into.Add(new RaceStanding
                 {
-                    DisplayName = $"Player {p.PlayerId}",
+                    DisplayName = FusionPlayerSpawnerAndLobbyController.Instance
+                        ? FusionPlayerSpawnerAndLobbyController.Instance.NameFor(p)
+                        : $"Player {p.PlayerId}",
                     Color = FusionNetworkPlayer.ColorForPlayer(p),
                     IsLocal = p == Runner.LocalPlayer,
                     Finished = r.Finished,
@@ -307,6 +309,7 @@ namespace CommodoreCircuit.Race
                     BestLap = r.BestLap,
                     CompletedLaps = r.CompletedLaps,
                     Distance = r.Distance,
+                    WorldPosition = r.transform.position,
                 });
             }
             for (int i = 0; i < BotCount; i++)
@@ -316,11 +319,14 @@ namespace CommodoreCircuit.Race
                 {
                     DisplayName = BotRacer.NameFor(i),
                     Color = BotRacer.ColorFor(i),
+                    IsBot = true,
                     Finished = b.Finished,
                     FinishTime = b.FinishTime,
                     BestLap = b.BestLap,
                     CompletedLaps = b.CompletedLaps,
                     Distance = b.Distance,
+                    WorldPosition = i < botRacers.Count && botRacers[i] ? botRacers[i].transform.position
+                        : RaceTrack.Instance ? RaceTrack.Instance.PositionAt(b.Distance) : Vector3.zero,
                 });
             }
             RaceSession.Rank(into);

@@ -17,8 +17,8 @@ namespace CommodoreCircuit.EditorTools
     ///       chalkboard (Furniture/Whiteboard) and the lobby Canvas on it stay where they are.
     ///       Back wall at z = -8 is the blue accent wall.
     ///     Front:  projection screen housing centred above the board, lectern, angled TV (right)
-    ///     Right:  three windows (real openings in the wall) with half-lowered roller shades
-    ///     Back:   door, whiteboard, stack of spare chairs
+    ///     Right:  three windows (real openings in the wall) with the roller shades pulled up
+    ///     Back:   door, whiteboard (the vending machine in the corner is VendingMachineBuilder's)
     ///     Left:   door at the front end, whiteboard behind it, long whiteboard near the back
     ///     Floor:  tan, curved blue-grey zone on the left, charcoal stripe near the back
     ///     Room:   5 rows of tables on each side of a centre aisle, 2 chairs per table,
@@ -60,20 +60,25 @@ namespace CommodoreCircuit.EditorTools
         private static readonly Vector2[] RightWindows = { new Vector2(-4.7f, 1.2f), new Vector2(-1.6f, 3.2f), new Vector2(2.5f, 3.2f) };
         private const float WindowBottom = 0.9f;
         private const float WindowTop = 2.6f;
+        // Roller shades are pulled almost all the way up, so the scooters outside (LobbyScooterPreview) are easy to see.
+        private const float ShadeDrop = 0.2f;
+        private static float ShadeBottom => 2.62f - ShadeDrop;
 
         // Right-side TVs turn this far so their screens face back and toward the centre aisle; left-side ones use the negative.
         private const float TvInwardYaw = 18f;
+        // All TVs share one size (16:9-ish). LobbyTvBuilder lays its pictures out to fit whatever this is.
+        private static readonly Vector3 TvSize = new Vector3(1.45f, 0.82f, 0.06f);
 
         // Baked lighting (Quest: nothing here costs anything at runtime). Raise or lower these, then bake again.
         private const string LightingSettingsPath = "Assets/Scenes/Lobby Scene Lighting.lighting";
         private const float LightBarDownIntensity = 8f;
         private const float LightBarUpIntensity = 1f;
-        private const float WindowIntensity = 2f;
+        // Lower than before because the open glass (and so the area light) is now taller.
+        private const float WindowIntensity = 1.2f;
         private const float PanelLightIntensity = 6f;
         private const float DownlightIntensity = 1.5f;
         // Sun from outside the window wall, 35 degrees up, so patches of sunlight land on the right-hand tables.
         private static readonly Vector3 SunRotation = new Vector3(35f, -110f, 0f);
-        private const string OutsideName = "Outside";
         private static readonly Color LightBarColor = new Color(1f, 0.96f, 0.9f);
         private static readonly Color DaylightColor = new Color(0.86f, 0.92f, 1f);
 
@@ -264,7 +269,7 @@ namespace CommodoreCircuit.EditorTools
             Pole(projector, new Vector3(0f, 2.68f, 0.35f));
 
             // TV on a ceiling pole, front-right corner, turned like the hanging TVs.
-            Tv(root, "TV Front", new Vector3(3.15f, 2.3f, FrontZ - 0.6f), new Vector3(1.2f, 0.7f, 0.06f), TvInwardYaw);
+            Tv(root, "TV Front", new Vector3(3.15f, 2.3f, FrontZ - 0.6f), TvSize, TvInwardYaw);
         }
 
         private static void BuildRightWall(Transform wall)
@@ -279,11 +284,7 @@ namespace CommodoreCircuit.EditorTools
             Baseboard(wall, HalfWidth * 2f);
             Door(wall, 3.3f, true);
             Whiteboard(wall, 1.0f, 1.45f, 2.6f, 1.2f);
-
-            // Spare chairs stacked in the back-right corner.
-            Transform stack = Child(root, "Chair Stack");
-            for (int i = 0; i < 4; i++)
-                Chair(stack, new Vector3(3.45f, 0.07f * i, BackZ + 0.45f + 0.03f * i), 180f);
+            // The back-right corner (where the spare chairs were) is the vending machine's: see VendingMachineBuilder.
         }
 
         private static void BuildLeftWall(Transform wall)
@@ -381,9 +382,8 @@ namespace CommodoreCircuit.EditorTools
 
             // A TV over each block of tables between rows 2 and 3, mirrored and turned toward the centre.
             float tvZ = (TableRowsZ[1] + TableRowsZ[2]) / 2f;
-            Vector3 tvSize = new Vector3(1.2f, 0.7f, 0.06f);
-            Tv(root, "TV Hanging Right", new Vector3(3.3f, 2.3f, tvZ), tvSize, TvInwardYaw);
-            Tv(root, "TV Hanging Left", new Vector3(-3.3f, 2.3f, tvZ), tvSize, -TvInwardYaw);
+            Tv(root, "TV Hanging Right", new Vector3(3.2f, 2.35f, tvZ), TvSize, TvInwardYaw);
+            Tv(root, "TV Hanging Left", new Vector3(-3.2f, 2.35f, tvZ), TvSize, -TvInwardYaw);
         }
 
         // ---------------------------------------------------------------- lighting
@@ -422,11 +422,6 @@ namespace CommodoreCircuit.EditorTools
             foreach (MeshRenderer r in root.GetComponentsInChildren<MeshRenderer>(true))
                 if (InsideChair(r.transform, root))
                     r.receiveGI = ReceiveGI.LightProbes;
-
-            // The backdrops outside the windows are only scenery: keep them out of the bake.
-            foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
-                if (t.name == OutsideName)
-                    GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
 
             // The sun shines in through the windows. Baked, it costs nothing on Quest.
             string sun = "";
@@ -565,9 +560,7 @@ namespace CommodoreCircuit.EditorTools
                 new Vector3(width, WindowTop - WindowBottom, 0.01f), WindowGlassMaterial(), true);
             glass.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
 
-            // Bright backdrop a little way outside instead of a modelled outdoors. No shadows, so it doesn't block the sun.
-            GameObject outside = Box(OutsideName, window, new Vector3(0f, 1.75f, 1.5f), new Vector3(width + 2f, 2.6f, 0.01f), Mat("Daylight", "EAF4FF", 0.9f, 1.2f), false);
-            outside.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            // The view outside (grass, trees, the scooter path) is built separately by LobbyOutdoorsBuilder.
             Box("Frame Top", window, new Vector3(0f, 2.6f, -0.03f), new Vector3(width + 0.1f, 0.06f, 0.05f), frame, false);
             Box("Frame Bottom", window, new Vector3(0f, 0.9f, -0.03f), new Vector3(width + 0.1f, 0.06f, 0.05f), frame, false);
             Box("Frame Left", window, new Vector3(-width / 2f, 1.75f, -0.03f), new Vector3(0.06f, 1.76f, 0.05f), frame, false);
@@ -575,15 +568,16 @@ namespace CommodoreCircuit.EditorTools
             Box("Mullion", window, new Vector3(0f, 1.75f, -0.03f), new Vector3(0.05f, 1.7f, 0.04f), frame, false);
             Box("Sill", window, new Vector3(0f, 0.86f, -0.1f), new Vector3(width + 0.15f, 0.04f, 0.2f), Mat("Oak", "B57A45", 0.35f), false);
 
-            // Roller shade, about half down.
+            // Roller shade, pulled nearly all the way up.
             Box("Shade Housing", window, new Vector3(0f, 2.68f, -0.08f), new Vector3(width + 0.1f, 0.12f, 0.12f), frame, false);
-            Box("Shade", window, new Vector3(0f, 2.2f, -0.07f), new Vector3(width, 0.84f, 0.01f), Mat("RollerShade", "A8A7A2", 0.1f), false);
-            Box("Shade Bar", window, new Vector3(0f, 1.78f, -0.07f), new Vector3(width, 0.03f, 0.03f), Mat("TableFrame", "3E4247", 0.4f), false);
+            Box("Shade", window, new Vector3(0f, 2.62f - ShadeDrop / 2f, -0.07f), new Vector3(width, ShadeDrop, 0.01f), Mat("RollerShade", "A8A7A2", 0.1f), false);
+            Box("Shade Bar", window, new Vector3(0f, ShadeBottom - 0.015f, -0.07f), new Vector3(width, 0.03f, 0.03f), Mat("TableFrame", "3E4247", 0.4f), false);
 
             // Soft skylight through the open glass below the shade, shining into the room (local -Z).
             // The sun itself comes through the opening in the bake.
-            AreaLight("Daylight Light", window, new Vector3(0f, 1.35f, -0.08f), Quaternion.Euler(0f, 180f, 0f),
-                new Vector2(width - 0.1f, 0.8f), DaylightColor, WindowIntensity);
+            float openHeight = ShadeBottom - WindowBottom - 0.1f;
+            AreaLight("Daylight Light", window, new Vector3(0f, (WindowBottom + ShadeBottom) / 2f, -0.08f), Quaternion.Euler(0f, 180f, 0f),
+                new Vector2(width - 0.1f, openHeight), DaylightColor, WindowIntensity);
         }
 
         // Bake-only rectangle light. It shines along its local +Z and costs nothing at runtime.

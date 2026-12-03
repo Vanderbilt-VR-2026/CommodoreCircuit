@@ -11,6 +11,8 @@ public class LobbyMenu : MonoBehaviour
     // Inside LobbyPanel; shown only to the host, and only while the race can be started.
     public GameObject StartRaceButton;
     public TMP_Text MainMessageText, CodeEntryText, JoinMessageText, LobbyCodeText;
+    // Inside LobbyPanel: tells us to visit the name whiteboard when our name is already taken here.
+    public TMP_Text NameWarningText;
     private string typedCode = "";
 
     // The scene loads on the menu, unless it was reloaded while already connecting or in a lobby.
@@ -32,6 +34,10 @@ public class LobbyMenu : MonoBehaviour
             LobbyCodeText.text = $"Lobby code: {manager.LobbyCode}";
         }
         LobbyPanel.SetActive(inLobby);
+        if (NameWarningText)
+            NameWarningText.text = inLobby && PlayerName.Taken != null
+                ? $"\"{PlayerName.Taken}\" is taken. Pick a new name on the whiteboard by the door."
+                : "";
         // Everyone else reads "Waiting for the host to start..." on the countdown line instead.
         var controller = FusionPlayerSpawnerAndLobbyController.Instance;
         if (StartRaceButton) StartRaceButton.SetActive(inLobby && controller && controller.CanStartRace);

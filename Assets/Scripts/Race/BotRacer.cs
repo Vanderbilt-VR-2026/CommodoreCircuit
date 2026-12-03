@@ -105,7 +105,9 @@ namespace CommodoreCircuit.Race
     ///   - takes the Rand shortcut on some laps,
     ///   - drifts through some sharp bends and gets a mini or super boost out of it.
     /// <see cref="BotRacerEffects"/> shows the sparks, boost flame and shield bubble.
-    /// Its collider is a trigger, so players drive straight through bots.
+    ///   - bumps into players and other bots (<see cref="RacerBumper"/>),
+    ///   - gets and uses mystery box items (<see cref="BotItems"/>).
+    /// Its collider is a trigger, so it never blocks anyone; RacerBumper does the bumping.
     ///
     /// Solo, LocalRaceSession creates the bots and they drive themselves. Online, every client
     /// has a copy of each bot: on the master it drives (<see cref="Driving"/>) and
@@ -226,6 +228,8 @@ namespace CommodoreCircuit.Race
             bot.effects.onHit.AddListener(bot.OnHazardHit);
             go.AddComponent<RemoteRacerVisual>().Init(null, bot.Color);
             go.AddComponent<BotRacerEffects>();
+            go.AddComponent<RacerBumper>();
+            go.AddComponent<BotItems>();
             return bot;
         }
 
@@ -476,6 +480,20 @@ namespace CommodoreCircuit.Race
             else if (payOut && driftTime >= MiniDrift) { boostBonus = MiniBonus; boostTimer = MiniBoostTime; }
             driftDirection = 0;
             driftTime = 0f;
+        }
+
+        // ---- Bumps ----
+
+        /// <summary>Which way the bot is driving, without drift slip or spin-out. Used by RacerBumper and BotItems.</summary>
+        public Vector3 Heading => Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+
+        /// <summary>Another racer bumped us (RacerBumper): sliding push in m/s, plus speed lost.</summary>
+        public void Bump(Vector3 push, float speedLoss)
+        {
+            if (!Driving) return;
+            push.y = 0f;
+            knockback = Vector3.ClampMagnitude(knockback + push, MaxKnockback);
+            if (speedLoss > 0f) speed = Mathf.MoveTowards(speed, 0f, speedLoss);
         }
 
         // ---- Hazards ----

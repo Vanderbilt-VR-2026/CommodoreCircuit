@@ -144,7 +144,7 @@ namespace CommodoreCircuit.Interactables
             for (int i = 0; i < count; i++)
             {
                 var hazard = Overlaps[i].GetComponentInParent<Hazard>();
-                if (hazard != null && hazard.stopsItems) { hazard.Bonk(); return true; }
+                if (hazard != null && hazard.stopsItems && !hazard.Disarmed) { hazard.Bonk(direction); return true; }
             }
 
             // Racers on this headset: our own scooter and the bots. The shooter's copy hits

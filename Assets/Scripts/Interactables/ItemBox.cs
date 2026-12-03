@@ -33,8 +33,11 @@ namespace CommodoreCircuit.Interactables
         {
             if (!available) return;
             var inventory = other.GetComponentInParent<RacerInventory>();
-            if (inventory == null) return;
-            inventory.GiveRandomItem();
+            // Bots break it on every client; only the copy that drives the bot gets the item.
+            var botItems = inventory == null ? other.GetComponentInParent<BotItems>() : null;
+            if (inventory == null && botItems == null) return;
+            if (inventory != null) inventory.GiveRandomItem();
+            else botItems.GiveRandomItem();
             Break();
         }
 

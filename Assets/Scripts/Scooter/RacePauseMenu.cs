@@ -232,7 +232,9 @@ public class RacePauseMenu : MonoBehaviour
     private void ShowPauseStatus(NetworkRaceSession net)
     {
         bool mine = net.PausedByPlayer == net.Runner.LocalPlayer;
-        string status = mine ? "You paused the race for everyone." : $"Player {net.PausedByPlayer.PlayerId} paused the race.";
+        var lobby = FusionPlayerSpawnerAndLobbyController.Instance;
+        string who = lobby ? lobby.NameFor(net.PausedByPlayer) : $"Player {net.PausedByPlayer.PlayerId}";
+        string status = mine ? "You paused the race for everyone." : $"{who} paused the race.";
         float left = net.PauseTimeRemaining;
         if (left >= 0f) status += $" Resumes by itself in {Mathf.CeilToInt(left)}s.";
         if (!net.CanResume) status += "\nOnly they or the host can resume.";
