@@ -41,6 +41,9 @@ namespace CommodoreCircuit.Race.UI
         [SerializeField] private Color newBestColor = new Color(0.68f, 0.92f, 0f);    // Lime Green #AEEA00
         [SerializeField] private Color bestColor = new Color(0.8f, 0.8f, 0.8f);
 
+        /// <summary>The font the readout uses, so the on-scooter display can match it.</summary>
+        public TMP_FontAsset Font => timeText ? timeText.font : null;
+
         private readonly List<RaceStanding> standings = new List<RaceStanding>();
         private RaceProgress subscribed;
         private float calloutUntil = -1f;
@@ -54,6 +57,43 @@ namespace CommodoreCircuit.Race.UI
             if (lapClip == null) lapClip = RaceTones.Get(0.1f, 659f, 988f);
             if (finalLapClip == null) finalLapClip = RaceTones.Get(0.1f, 659f, 880f, 988f, 1319f);
             RaceUi.Show(calloutGroup, this, false);
+            ApplySimpleStyle();
+            // In the third-person view the panel sticks to the bottom of the screen rather than hanging in
+            // the world ahead of the scooter.
+            var anchor = GetComponent<RiderViewAnchor>();
+            if (anchor) anchor.pinToScreenInThirdPerson = true;
+        }
+
+        // A plain look in place of the framed art plate and medal badges: white text in one font on a soft
+        // dark panel. It is done here, on the objects already in the scene, so no scene has to be edited.
+        private void ApplySimpleStyle()
+        {
+            Transform content = timeText ? timeText.transform.parent : null;
+            if (content == null) return;
+
+            Transform plate = content.Find("Plate");
+            if (plate) plate.gameObject.SetActive(false);
+            positionBadges = null;
+            if (positionBadge) positionBadge.gameObject.SetActive(false);
+
+            var panel = new GameObject("Panel", typeof(RectTransform));
+            panel.transform.SetParent(content, false);
+            panel.transform.SetAsFirstSibling();
+            var rect = (RectTransform)panel.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(20f, 0f);
+            rect.sizeDelta = new Vector2(500f, 118f);
+            var image = panel.AddComponent<Image>();
+            image.color = new Color(0.05f, 0.06f, 0.08f, 0.6f);
+            image.raycastTarget = false;
+
+            TMP_FontAsset font = timeText.font;
+            foreach (TMP_Text text in new[] { lapText, bestLapText, positionText })
+                if (text && font) text.font = font;
+            if (positionText) positionText.rectTransform.anchoredPosition = new Vector2(-170f, 6f);
+            if (lapText) lapText.color = Color.white;
+            timeColor = Color.white;
+            bestColor = new Color(0.75f, 0.78f, 0.82f);
         }
 
         private void OnDisable() => Subscribe(null);
@@ -64,7 +104,8 @@ namespace CommodoreCircuit.Race.UI
             var me = RaceProgress.Local;
             Subscribe(me);
 
-            bool show = session != null && me != null && session.Phase != RacePhase.Waiting;
+            // In first person the time and lap are on the scooter's handlebar instead.
+            bool show = session != null && me != null && session.Phase != RacePhase.Waiting && !ScooterDashboard.Showing;
             RaceUi.Show(group, this, show);
             UpdateCallout();
             if (!show) return;

@@ -288,43 +288,21 @@ namespace CommodoreCircuit.Scooter
                 if (riderAvatar) Destroy(riderAvatar);
                 riderAvatar = BuildRider();
             }
-            if (riderAvatar) riderAvatar.SetActive(true);
+            if (riderAvatar)
+            {
+                riderAvatar.SetActive(true);
+                var model = riderAvatar.GetComponentInChildren<CommodoreCircuit.Characters.CharacterModel>();
+                if (model) model.Apply(CommodoreCircuit.Characters.CharacterSelection.Index);
+            }
         }
 
-        // A simple standing rider: capsule body, round head and a dark visor, in a tint of the scooter's own material.
+        // The character picked in the lobby, standing on the scooter deck.
         private GameObject BuildRider()
         {
-            Material sample = null;
-            foreach (var r in scooter.GetComponentsInChildren<MeshRenderer>())
-            {
-                if (r.sharedMaterial == null || r.GetComponentInParent<Camera>() != null) continue;
-                sample = r.sharedMaterial;
-                break;
-            }
-            Material skin = Tinted(sample, skinColor);
-            Material shirt = Tinted(sample, shirtColor);
-            Material visor = Tinted(sample, new Color(0.08f, 0.08f, 0.1f));
-
             var root = new GameObject("Third Person Rider").transform;
             root.SetParent(scooter.transform, false);
-
-            float eye = scooter.RiderEyeHeight;
-            Vector3 bottom = new Vector3(0f, DeckHeight, -0.1f);
-            Vector3 top = new Vector3(0f, eye - NeckDrop, 0f);
-            Vector3 span = top - bottom;
-
-            var body = Primitive(PrimitiveType.Capsule, "Body", root, shirt);
-            body.localPosition = bottom + span * 0.5f;
-            body.localRotation = Quaternion.FromToRotation(Vector3.up, span);
-            body.localScale = new Vector3(0.34f, span.magnitude * 0.5f, 0.26f);
-
-            var head = Primitive(PrimitiveType.Sphere, "Head", root, skin);
-            head.localPosition = new Vector3(0f, eye, 0f);
-            head.localScale = Vector3.one * 0.24f;
-
-            var face = Primitive(PrimitiveType.Cube, "Visor", head, visor);
-            face.localPosition = new Vector3(0f, 0.08f, 0.42f);
-            face.localScale = new Vector3(0.75f, 0.28f, 0.2f);
+            CommodoreCircuit.Characters.CharacterModel.Create(root, CommodoreCircuit.Characters.CharacterSelection.Index,
+                null, new Vector3(0f, scooter.RiderEyeHeight, 0f));
             return root.gameObject;
         }
 

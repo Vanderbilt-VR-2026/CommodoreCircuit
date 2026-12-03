@@ -135,14 +135,19 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
               return;
           }
         var rig = rigObject.GetComponent<XROrigin>();
-        // Spread numbered slots across the rig's right direction, centered on its starting point.
-        float offset = (slot - (Runner.SessionInfo.MaxPlayers - 1) * 0.5f) * PlayerSpawnSpacing;
-        // Project onto the horizontal plane so the spacing never pushes players upward or downward.
-        Vector3 position = rig.Origin.transform.position +
-            Vector3.ProjectOnPlane(rig.Origin.transform.right, Vector3.up).normalized * offset;
-        position.y = rig.Camera.transform.position.y;
-        // Move the rig so the headset reaches this position, accounting for its offset inside the rig.
-        rig.MoveCameraToWorldLocation(position);
+        // Stay exactly where this player is standing. (This used to snap everyone to the rig's start point
+        // plus an offset centred on the room size, which shoved the first player a few feet sideways and
+        // could push them out of the map.) Slot 0 - the lobby's creator - never moves; each later player
+        // is nudged one spacing further along the rig's right direction so avatars don't stack.
+        Vector3 here = rig.Camera.transform.position;
+        Vector3 position = here;
+        if (slot > 0)
+        {
+            Vector3 right = Vector3.ProjectOnPlane(rig.Origin.transform.right, Vector3.up).normalized;
+            position += right * (slot * PlayerSpawnSpacing);
+            // Move the rig so the headset reaches this position, accounting for its offset inside the rig.
+            rig.MoveCameraToWorldLocation(position);
+        }
         localRig = rig;
         spawnPosition = position;
         // This spawn creates THIS CLIENT'S visible player avatar. Fusion shows it to everyone.

@@ -7,7 +7,7 @@ namespace CommodoreCircuit.Lobby
     /// Basic walker for the classroom lobby. Put the Main Camera as a child
     /// of this object and it rides along, like it does on the scooter.
     ///
-    /// Keyboard: W/S walk forward/back, A/D turn.
+    /// Keyboard: W/S walk forward/back, A/D turn. Hold the right mouse button and move the mouse to turn too.
     /// </summary>
     [RequireComponent(typeof(CharacterController))]
     public class LobbyPlayerController : MonoBehaviour
@@ -55,6 +55,11 @@ namespace CommodoreCircuit.Lobby
         private void Update()
         {
             transform.Rotate(0f, turnAction.ReadValue<float>() * turnSpeed * Time.deltaTime, 0f);
+
+            // Look around with the mouse (desktop testing): hold the right button and drag.
+            var mouse = Mouse.current;
+            if (mouse != null && mouse.rightButton.isPressed)
+                transform.Rotate(0f, mouse.delta.ReadValue().x * 0.15f, 0f);
 
             Vector3 move = transform.forward * moveAction.ReadValue<float>() * walkSpeed;
 

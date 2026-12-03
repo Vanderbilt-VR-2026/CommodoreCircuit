@@ -1,3 +1,4 @@
+using CommodoreCircuit.Scooter;
 using UnityEngine;
 
 namespace CommodoreCircuit.Race.UI
@@ -22,7 +23,20 @@ namespace CommodoreCircuit.Race.UI
         [Tooltip("Turn to face the eyes. Off keeps the panel upright and square to the scooter.")]
         public bool faceRider = true;
 
+        [Header("Third person")]
+        [Tooltip("In the third-person chase view, pin the panel to the bottom of the screen instead of placing it " +
+                 "ahead of the scooter (which makes it swing around the screen whenever the scooter turns).")]
+        public bool pinToScreenInThirdPerson = false;
+        [Tooltip("Metres in front of the camera when pinned.")]
+        public float pinnedDistance = 1.1f;
+        [Tooltip("Metres below the middle of the screen when pinned.")]
+        public float pinnedHeight = -0.38f;
+        [Tooltip("How quickly the panel catches up with the camera (higher = stiffer). A little lag keeps VR comfortable.")]
+        public float pinnedFollow = 14f;
+
         private Camera cachedCamera;
+        private Quaternion smoothedView = Quaternion.identity;
+        private bool hasSmoothedView;
 
         private void LateUpdate()
         {
@@ -30,6 +44,18 @@ namespace CommodoreCircuit.Race.UI
             if (cachedCamera == null) return;
 
             Transform eye = cachedCamera.transform;
+
+            if (pinToScreenInThirdPerson && ThirdPersonView.Enabled)
+            {
+                // Sit in the camera's own frame: always at the bottom of the screen, whatever the scooter does.
+                if (!hasSmoothedView) { smoothedView = eye.rotation; hasSmoothedView = true; }
+                smoothedView = Quaternion.Slerp(smoothedView, eye.rotation, 1f - Mathf.Exp(-pinnedFollow * Time.unscaledDeltaTime));
+                transform.position = eye.position + smoothedView * new Vector3(sideways, pinnedHeight, pinnedDistance);
+                transform.rotation = smoothedView;
+                return;
+            }
+            hasSmoothedView = false;
+
             Vector3 forward = Flat(vehicle ? vehicle.forward : eye.forward);
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 pos = eye.position + forward * distance + Vector3.up * height + right * sideways;
