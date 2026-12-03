@@ -39,6 +39,10 @@ namespace CommodoreCircuit.Scooter
         [SerializeField] private Color miniColor = new Color(0.3f, 0.65f, 1f);
         [SerializeField] private Color superColor = new Color(1f, 0.55f, 0.1f);
         [SerializeField] private Color ultraColor = new Color(0.78f, 0.35f, 1f);
+        [Tooltip("Flame color while a Speed Cookie is running.")]
+        [SerializeField] private Color cookieColor = new Color(1f, 0.8f, 0.2f);
+
+        private bool cookieFlameShown;
 
         // Bots copy these so their sparks and flame match the player's (BotRacerEffects).
         public ParticleSystem DriftSparks => driftSparks;
@@ -101,7 +105,22 @@ namespace CommodoreCircuit.Scooter
                 return;
 
             bool boosting = scooter.IsBoosting;
-            SetRate(boostFlame, boosting ? flameRate : 0f);
+            bool cookie = scooter.IsItemBoosting;
+            SetRate(boostFlame, boosting || cookie ? flameRate : 0f);
+
+            // Speed Cookie on its own: gold flame, with a burst as it kicks in.
+            if (cookie && !boosting)
+            {
+                if (!cookieFlameShown)
+                {
+                    SetStartColor(boostFlame, cookieColor);
+                    boostFlame.Emit(flameBurstCount);
+                    cookieFlameShown = true;
+                    shownFlameTier = (ScooterController.BoostTier)(-1);
+                }
+                return;
+            }
+            cookieFlameShown = false;
 
             ScooterController.BoostTier tier = scooter.ActiveBoostTier;
             if (boosting && tier != shownFlameTier)

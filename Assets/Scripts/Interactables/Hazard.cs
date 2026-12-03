@@ -23,6 +23,8 @@ namespace CommodoreCircuit.Interactables
         public float knockback = 0f;
         [Tooltip("The same racer can't be hit again by this hazard for this long.")]
         public float rehitCooldown = 1.5f;
+        [Tooltip("Thrown items (the Commodore Cannon) stop on it and knock it. Off for things a cannonball should fly straight through, like a sprinkler's water.")]
+        public bool stopsItems = true;
 
         [Header("Feedback")]
         public AudioSource hitAudio;
@@ -39,6 +41,20 @@ namespace CommodoreCircuit.Interactables
             rb.isKinematic = true;
             rb.useGravity = false;
             foreach (var c in GetComponentsInChildren<Collider>()) c.isTrigger = true;
+        }
+
+        /// <summary>Struck by a thrown item: plays the hit reaction (tumble, map flies off) with no racer involved.</summary>
+        public void Bonk()
+        {
+            if (hitAudio != null) hitAudio.Play();
+            onHit.Invoke();
+            Hit?.Invoke(null);
+        }
+
+        /// <summary>This racer passes through harmlessly for the next few seconds (e.g. the one who dropped it).</summary>
+        public void IgnoreRacer(IRacerEffects racer, float seconds)
+        {
+            if (racer != null) lastHitTime[racer] = Time.time - rehitCooldown + seconds;
         }
 
         void OnTriggerEnter(Collider other)

@@ -44,9 +44,13 @@ namespace CommodoreCircuit.Interactables.EditorTools
             made += Make("LostFreshman", overwrite, mat, (root, model) => Freshman(root, model));
             made += Make("SpeedCookie", overwrite, mat, (root, model) => Cookie(root, model));
             made += Make("MealSwipe", overwrite, mat, (root, model) => MealSwipe(root, model));
+            AssetDatabase.SaveAssets();   // the item catalog below links to the prefabs above
+            made += ItemPrefabBuilder.Build(overwrite, trailMat);
+            made += TrackFeatureBuilder.Build(overwrite);   // dash pads, sprinklers, golf cart
 
             // Freshly built prefabs have no sounds; put them back.
             InteractableSoundSetup.Apply();
+            InteractableSizes.Apply();   // and their sizes
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

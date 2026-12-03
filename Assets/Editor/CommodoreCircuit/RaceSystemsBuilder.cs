@@ -320,9 +320,9 @@ namespace CommodoreCircuit.EditorTools
 
         private static void BuildWrongWay(Transform root, Transform vehicle, Art art, AudioSource audio)
         {
-            var canvas = MakeCanvas(root, "Wrong Way Warning", new Vector2(1100, 1100), vehicle, 3f, 0.05f, 20);
+            var canvas = MakeCanvas(root, "Wrong Way Warning", new Vector2(1100, 1400), vehicle, 3f, 0.05f, 20);
             var content = Group(canvas.transform, "Content");
-            var sign = Img(content, "Sign", art.WrongWay, art.Overlay, Vector2.zero, new Vector2(960, 915));
+            var sign = Img(content, "Sign", art.WrongWay, art.Overlay, Vector2.zero, new Vector2(808, 1250));   // squirrel marshal art; WrongWayWarning refits to the art at runtime
             sign.preserveAspect = true;
 
             var view = canvas.gameObject.AddComponent<WrongWayWarning>();

@@ -256,6 +256,8 @@ namespace CommodoreCircuit.Scooter
         public float HandlebarAngle => handlebarAngle;
         /// <summary>True while a drift boost is pushing the scooter past top speed.</summary>
         public bool IsBoosting => boostTimer > 0f;
+        /// <summary>True while a Speed Cookie (or other item boost) is running.</summary>
+        public bool IsItemBoosting => racerEffects != null && racerEffects.IsBoosting;
         /// <summary>Boost level the current drift has charged so far (None until the first threshold).</summary>
         public BoostTier ChargeTier { get; private set; } = BoostTier.None;
         /// <summary>Level of the boost that is running now, or the last one that ran.</summary>
@@ -307,6 +309,8 @@ namespace CommodoreCircuit.Scooter
             if (racerEffects == null) racerEffects = gameObject.AddComponent<RacerEffects>();
             // Controller rumble for hits, boosts and drifts. It takes over RacerEffects' own buzzes.
             if (GetComponent<ScooterHaptics>() == null) gameObject.AddComponent<ScooterHaptics>();
+            if (GetComponent<RacerFeedback>() == null) gameObject.AddComponent<RacerFeedback>();
+            if (GetComponent<RacerInventory>() == null) gameObject.AddComponent<RacerInventory>();
 
             // Lift the body box off the asphalt so track seams cannot kick the scooter.
             bodyCollider = GetComponent<BoxCollider>();
