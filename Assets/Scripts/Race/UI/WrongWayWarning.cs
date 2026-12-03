@@ -23,6 +23,8 @@ namespace CommodoreCircuit.Race.UI
         [SerializeField] private float pulseAmount = 0.05f;
         [SerializeField] private float wobbleDegrees = 3f;
         [SerializeField, Range(0f, 1f)] private float hapticAmplitude = 0.3f;
+        [Tooltip("Height of the sign art in canvas units (1 = 1 mm). Width follows the art's own shape, so new art never stretches.")]
+        [SerializeField, Min(100f)] private float signHeight = 1250f;
 
         private float alpha;
         private float nextAlarm;
@@ -33,6 +35,17 @@ namespace CommodoreCircuit.Race.UI
             GameAudio.Route(audioSource, GameAudio.Channel.UI);
             if (alarmClip == null) alarmClip = RaceTones.Get(0.14f, 880f, 587f);
             RaceUi.Show(group, this, false);
+            FitSignToArt();
+        }
+
+        // Size the sign to its art's aspect ratio (the squirrel version is taller than wide).
+        private void FitSignToArt()
+        {
+            var image = sign ? sign.GetComponent<UnityEngine.UI.Image>() : null;
+            if (image == null || image.sprite == null) return;
+            Rect r = image.sprite.rect;
+            if (r.height <= 0f) return;
+            sign.sizeDelta = new Vector2(signHeight * r.width / r.height, signHeight);
         }
 
         private void Update()

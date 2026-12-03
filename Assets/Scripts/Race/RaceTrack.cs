@@ -191,6 +191,9 @@ namespace CommodoreCircuit.Race
             return here;
         }
 
+        /// <summary>Centerline point <paramref name="i"/> (0..PointCount-1) in world space. The minimap draws these.</summary>
+        public Vector3 PointWorld(int i) => transform.TransformPoint(new Vector3(points[i].x, 0f, points[i].y));
+
         /// <summary>World position on the centerline at <paramref name="distance"/> metres from the start.</summary>
         public Vector3 PositionAt(float distance)
         {

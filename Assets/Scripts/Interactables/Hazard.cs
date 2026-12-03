@@ -23,6 +23,8 @@ namespace CommodoreCircuit.Interactables
         public float knockback = 0f;
         [Tooltip("The same racer can't be hit again by this hazard for this long.")]
         public float rehitCooldown = 1.5f;
+        [Tooltip("Thrown items (the Commodore Cannon) stop on it and knock it. Off for things a cannonball should fly straight through, like a sprinkler's water.")]
+        public bool stopsItems = true;
 
         [Header("Feedback")]
         public AudioSource hitAudio;
@@ -30,6 +32,12 @@ namespace CommodoreCircuit.Interactables
 
         /// <summary>Raised when a hit lands (not when a shield blocks it). Arg = racer transform.</summary>
         public event Action<Transform> Hit;
+        /// <summary>Raised when a thrown item strikes it. Arg = the item's flight direction.</summary>
+        public event Action<Vector3> Bonked;
+
+        /// <summary>True while it can't hurt anyone (e.g. a freshman knocked flat by a cannonball).</summary>
+        public bool Disarmed => Time.time < disarmedUntil;
+        float disarmedUntil;
 
         readonly Dictionary<IRacerEffects, float> lastHitTime = new Dictionary<IRacerEffects, float>();
 
@@ -41,8 +49,27 @@ namespace CommodoreCircuit.Interactables
             foreach (var c in GetComponentsInChildren<Collider>()) c.isTrigger = true;
         }
 
+        /// <summary>Struck by a thrown item: plays the hit reaction (tumble, map flies off) with no racer involved.</summary>
+        public void Bonk(Vector3 itemDirection = default)
+        {
+            if (hitAudio != null) hitAudio.Play();
+            onHit.Invoke();
+            Hit?.Invoke(null);
+            Bonked?.Invoke(itemDirection);
+        }
+
+        /// <summary>Racers pass through harmlessly, and thrown items fly past, for this long.</summary>
+        public void Disarm(float seconds) => disarmedUntil = Mathf.Max(disarmedUntil, Time.time + seconds);
+
+        /// <summary>This racer passes through harmlessly for the next few seconds (e.g. the one who dropped it).</summary>
+        public void IgnoreRacer(IRacerEffects racer, float seconds)
+        {
+            if (racer != null) lastHitTime[racer] = Time.time - rehitCooldown + seconds;
+        }
+
         void OnTriggerEnter(Collider other)
         {
+            if (Disarmed) return;
             var racer = other.GetComponentInParent<IRacerEffects>();
             if (racer == null) return;
 

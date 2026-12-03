@@ -23,11 +23,13 @@ namespace CommodoreCircuit.Race
         public string DisplayName;
         public Color Color;
         public bool IsLocal;
+        public bool IsBot;
         public bool Finished;
         public float FinishTime;      // seconds from GO, valid when Finished
         public float BestLap;         // seconds, 0 = no lap completed yet
         public int CompletedLaps;
         public float Distance;        // metres since the start line, across laps
+        public Vector3 WorldPosition; // where the racer is right now (for the minimap)
     }
 
     /// <summary>

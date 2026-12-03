@@ -256,6 +256,8 @@ namespace CommodoreCircuit.Scooter
         public float HandlebarAngle => handlebarAngle;
         /// <summary>True while a drift boost is pushing the scooter past top speed.</summary>
         public bool IsBoosting => boostTimer > 0f;
+        /// <summary>True while a Speed Cookie (or other item boost) is running.</summary>
+        public bool IsItemBoosting => racerEffects != null && racerEffects.IsBoosting;
         /// <summary>Boost level the current drift has charged so far (None until the first threshold).</summary>
         public BoostTier ChargeTier { get; private set; } = BoostTier.None;
         /// <summary>Level of the boost that is running now, or the last one that ran.</summary>
@@ -305,6 +307,11 @@ namespace CommodoreCircuit.Scooter
             // scooter root. Add it here so no scene has to be edited by hand.
             racerEffects = GetComponent<RacerEffects>();
             if (racerEffects == null) racerEffects = gameObject.AddComponent<RacerEffects>();
+            // Controller rumble for hits, boosts and drifts. It takes over RacerEffects' own buzzes.
+            if (GetComponent<ScooterHaptics>() == null) gameObject.AddComponent<ScooterHaptics>();
+            if (GetComponent<RacerFeedback>() == null) gameObject.AddComponent<RacerFeedback>();
+            if (GetComponent<CommodoreCircuit.Race.RacerBumper>() == null) gameObject.AddComponent<CommodoreCircuit.Race.RacerBumper>();
+            if (GetComponent<RacerInventory>() == null) gameObject.AddComponent<RacerInventory>();
 
             // Lift the body box off the asphalt so track seams cannot kick the scooter.
             bodyCollider = GetComponent<BoxCollider>();
@@ -401,6 +408,13 @@ namespace CommodoreCircuit.Scooter
             if (Mathf.Abs(side) < 0.1f * strength && hit.source != null)
                 side = Vector3.Dot(rb.position - hit.source.transform.position, right);
             knockbackVelocity = right * (side < 0f ? -1f : 1f) * strength;
+        }
+
+        public void Bump(Vector3 push, float speedLoss)
+        {
+            push.y = 0f;
+            knockbackVelocity = Vector3.ClampMagnitude(knockbackVelocity + push, maxHazardPushSpeed);
+            if (speedLoss > 0f) currentSpeed = Mathf.MoveTowards(currentSpeed, 0f, speedLoss);
         }
 
         private void Start()

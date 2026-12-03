@@ -15,6 +15,12 @@ namespace CommodoreCircuit.Interactables.EditorTools
         public const string Palette = Textures + "/CC_Palette.png";
         public const string PaletteEmission = Textures + "/CC_Palette_Emission.png";
         public const string ToonShader = "CommodoreCircuit/ToonLit";
+
+        // Item system
+        public const string FxMaterial = Materials + "/CC_FX.mat";
+        public const string ItemResources = "Assets/Art/Interactables/Resources/CommodoreCircuit";
+        public const string Catalog = ItemResources + "/ItemCatalog.asset";   // loaded as ItemCatalog.ResourcePath
+        public const string LabelFont = "Assets/Fonts/Race SDF/LuckiestGuy-Regular SDF.asset";
     }
 }
 #endif

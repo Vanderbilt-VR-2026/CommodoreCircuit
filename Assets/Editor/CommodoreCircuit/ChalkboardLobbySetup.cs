@@ -89,7 +89,7 @@ namespace CommodoreCircuit.EditorTools
             EditorApplication.delayCall += Run;
         }
 
-        private static TMP_FontAsset GetOrCreateChalkFont()
+        internal static TMP_FontAsset GetOrCreateChalkFont()
         {
             TMP_FontAsset existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(FontAssetPath);
             if (existing != null)
@@ -268,7 +268,7 @@ namespace CommodoreCircuit.EditorTools
             Debug.Log($"ChalkboardLobbySetup: Photon Fixed Region set to \"{Region}\".");
         }
 
-        private static RectTransform CreatePanel(string name, Transform parent)
+        internal static RectTransform CreatePanel(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
             var rect = (RectTransform)go.transform;
@@ -277,7 +277,7 @@ namespace CommodoreCircuit.EditorTools
             return rect;
         }
 
-        private static TMP_Text CreateText(string name, Transform parent, TMP_FontAsset font, string content,
+        internal static TMP_Text CreateText(string name, Transform parent, TMP_FontAsset font, string content,
             Vector2 position, Vector2 size, float fontSize)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
@@ -291,7 +291,7 @@ namespace CommodoreCircuit.EditorTools
         }
 
         // A faint chalk-smudge rectangle that brightens when a finger hovers and presses it.
-        private static Button CreateButton(string name, Transform parent, TMP_FontAsset font, string label,
+        internal static Button CreateButton(string name, Transform parent, TMP_FontAsset font, string label,
             Vector2 position, Vector2 size, float fontSize)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
@@ -322,7 +322,7 @@ namespace CommodoreCircuit.EditorTools
             return button;
         }
 
-        private static void Wire(Button button, UnityAction action) =>
+        internal static void Wire(Button button, UnityAction action) =>
             UnityEventTools.AddVoidPersistentListener(button.onClick, action);
 
         private static void LayOut(TMP_Text text, TMP_FontAsset font, Vector2 position, Vector2 size, float fontSize)
@@ -346,7 +346,7 @@ namespace CommodoreCircuit.EditorTools
             EditorUtility.SetDirty(text);
         }
 
-        private static void Stretch(RectTransform rect)
+        internal static void Stretch(RectTransform rect)
         {
             rect.localScale = Vector3.one;
             rect.localRotation = Quaternion.identity;
@@ -356,7 +356,7 @@ namespace CommodoreCircuit.EditorTools
             rect.sizeDelta = Vector2.zero;
         }
 
-        private static void DestroyChild(Transform parent, string name)
+        internal static void DestroyChild(Transform parent, string name)
         {
             Transform child = parent.Find(name);
             if (child != null)

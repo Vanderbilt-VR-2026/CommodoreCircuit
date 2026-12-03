@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Fusion;
@@ -18,7 +19,8 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
     // Set to 1 to test Lobby → race alone with one headset; set back to 2 for real races.
     [Min(1)] public int MinimumPlayers = 2;
     // Seconds from the host pressing Start Race to the track loading, so everyone sees it coming.
-    [Min(0.1f)] public float StartDelay = 3f;
+    // The lobby TVs (LobbyTvCountdown) show "GAME STARTING IN" for the first second, then 3, 2, 1.
+    [Min(0.1f)] public float StartDelay = 4f;
     public float PlayerSpawnSpacing = 0.7f;
     // Fusion replicates this deadline to clients; compare it with Runner.SimulationTime, not local wall time.
     [Networked] public float CountdownEndTime { get; set; } // Zero means waiting for the host.
@@ -28,6 +30,11 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
     // When updated slots reach another client, it can try spawning its local avatar.
     [Networked, Capacity(20), OnChangedRender(nameof(SpawnPlayer))]
     public NetworkArray<PlayerRef> SpawnPlayers => default;
+    // Each player's name from the whiteboard by the door. Only the master writes it, so two players
+    // asking for the same name are handled one at a time: whoever asks first keeps it.
+    // Anyone missing here is shown as "Player N". Survives the trip to the race and back.
+    [Networked, Capacity(20)]
+    public NetworkDictionary<PlayerRef, NetworkString<_16>> PlayerNames => default;
     // How far below our spawn height the headset may drop before we are put back on the spawn spot.
     [Min(0.5f)] public float FallResetDistance = 3f;
     private NetworkEvents events;
@@ -51,6 +58,8 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
         if (!this || !Runner.IsRunning) return;
         // Include players whose join events happened before this controller arrived.
         PlayersChanged(Runner, Runner.LocalPlayer);
+        // Bring the name saved from earlier lobbies along. If it's taken here, the whiteboard says so.
+        SendSavedName();
     }
 
     // Both join and leave events use this method. Rebuilding from ActivePlayers also
@@ -69,6 +78,11 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
             foreach (var joinedPlayer in runner.ActivePlayers)
                 if (!SpawnPlayers.Contains(joinedPlayer))
                     SpawnPlayers.Set(SpawnPlayers.IndexOf(PlayerRef.None), joinedPlayer);
+            // Free the names of players who left, so someone else can use them.
+            var gone = new List<PlayerRef>();
+            foreach (var entry in PlayerNames)
+                if (!runner.ActivePlayers.Contains(entry.Key)) gone.Add(entry.Key);
+            foreach (var leaver in gone) PlayerNames.Remove(leaver);
         }
         // With only one player left in Game, the scene authority returns the room to Lobby.
         // A solo test (Minimum Players = 1) is allowed to race alone, so it stays.
@@ -158,6 +172,38 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
         Debug.Log($"Spawned avatar for {Runner.LocalPlayer} in {SceneManager.GetActiveScene().name}, slot {slot}.", this);
     }
 
+    // The name shown for a player on the boards and race results.
+    public string NameFor(PlayerRef player) =>
+        PlayerNames.TryGet(player, out var name) && name.Length > 0 ? name.ToString() : $"Player {player.PlayerId}";
+
+    // Ask the master to use our saved name in this lobby. False if there's no name or no lobby to send it to.
+    public bool SendSavedName()
+    {
+        string name = PlayerName.Saved.Trim();
+        if (name.Length == 0 || !Object || !Object.IsValid || !Runner.IsRunning) return false;
+        RPC_RequestName(name);
+        return true;
+    }
+
+    // Runs on the master. Names are compared ignoring case, and against the "Player N" of anyone unnamed.
+    [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
+    public void RPC_RequestName(NetworkString<_16> name, RpcInfo info = default)
+    {
+        // The master's own request runs locally, where Source may not be filled in.
+        PlayerRef requester = info.Source.IsRealPlayer ? info.Source : Runner.LocalPlayer;
+        string wanted = name.ToString().Trim();
+        bool taken = wanted.Length == 0 || wanted.Length > PlayerName.MaxLength;
+        foreach (var other in Runner.ActivePlayers)
+            if (other != requester && PlayerName.SameName(NameFor(other), wanted)) taken = true;
+        if (!taken) PlayerNames.Set(requester, wanted);
+        RPC_NameResult(requester, !taken, wanted);
+    }
+
+    // Runs only on the player who asked: show the answer on their whiteboard and chalkboard.
+    [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+    public void RPC_NameResult([RpcTarget] PlayerRef target, NetworkBool accepted, NetworkString<_16> name) =>
+        NameBoard.ShowResult(accepted, name.ToString());
+
     // Safety net: if our rig ever slips through a wall and falls out of the room, put it back on its spawn spot.
     // Unity object checks treat the rig as missing once its scene has been replaced.
     private void Update()
@@ -236,6 +282,8 @@ public class FusionPlayerSpawnerAndLobbyController : NetworkBehaviour, IStateAut
     private void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        // A name taken in the lobby we just left may be free in the next one.
+        PlayerName.Taken = null;
         if (!events) return;
         // Stop the runner from calling methods on a coordinator that has been destroyed.
         events.PlayerJoined.RemoveListener(PlayersChanged);

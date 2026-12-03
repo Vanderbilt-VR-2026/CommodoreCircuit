@@ -28,7 +28,9 @@ namespace CommodoreCircuit.EditorTools
     ///     Race Callouts      GET READY / 3-2-1-GO! / LAP 2 / FINAL LAP!
     ///     Wrong Way Warning
     ///     Results Board
+    ///     Minimap            the lap and a dot per racer, far right of the view
     ///
+    /// "Add Minimap to Open Scene" adds (or rebuilds) just the minimap under an existing "Race Systems".
     /// Also adds NetworkRacer to the Network Player prefab so standings work online.
     /// </summary>
     public static class RaceSystemsBuilder
@@ -110,6 +112,7 @@ namespace CommodoreCircuit.EditorTools
             Wire(callouts, audio);
             BuildWrongWay(root.transform, scooter.transform, art, audio);
             BuildResults(root.transform, scooter.transform, fonts, art, audio);
+            BuildMinimap(root.transform, scooter.transform, fonts, art);
 
             string prefabNote = AddNetworkRacerToPlayerPrefab(false);
 
@@ -117,7 +120,7 @@ namespace CommodoreCircuit.EditorTools
             Selection.activeGameObject = root;
             Debug.Log($"[Race] Race systems added. {trackNote} {prefabNote}");
             EditorUtility.DisplayDialog("Race systems added",
-                "Countdown, race timer, wrong-way warning and results board are in the scene under \"Race Systems\".\n\n" +
+                "Countdown, race timer, wrong-way warning, results board and minimap are in the scene under \"Race Systems\".\n\n" +
                 trackNote + "\n" + prefabNote + "\n\n" +
                 "Save the scene (Cmd+S), then press Play. Solo races start by themselves; in a Fusion session " +
                 "the Network Race Session takes over.", "OK");
@@ -317,9 +320,9 @@ namespace CommodoreCircuit.EditorTools
 
         private static void BuildWrongWay(Transform root, Transform vehicle, Art art, AudioSource audio)
         {
-            var canvas = MakeCanvas(root, "Wrong Way Warning", new Vector2(1100, 1100), vehicle, 3f, 0.05f, 20);
+            var canvas = MakeCanvas(root, "Wrong Way Warning", new Vector2(1100, 1400), vehicle, 3f, 0.05f, 20);
             var content = Group(canvas.transform, "Content");
-            var sign = Img(content, "Sign", art.WrongWay, art.Overlay, Vector2.zero, new Vector2(960, 915));
+            var sign = Img(content, "Sign", art.WrongWay, art.Overlay, Vector2.zero, new Vector2(808, 1250));   // squirrel marshal art; WrongWayWarning refits to the art at runtime
             sign.preserveAspect = true;
 
             var view = canvas.gameObject.AddComponent<WrongWayWarning>();
@@ -402,6 +405,66 @@ namespace CommodoreCircuit.EditorTools
             SetArray(view, "positionBadges", art.Positions);
             SetRef(view, "footerText", footer);
             SetRef(view, "audioSource", audio);
+        }
+
+        // ------------------------------------------------------------------ minimap
+
+        [MenuItem("CommodoreCircuit/Race/Add Minimap to Open Scene")]
+        private static void AddMinimapMenu()
+        {
+            var scooter = Object.FindAnyObjectByType<ScooterController>(FindObjectsInactive.Include);
+            var root = GameObject.Find(RootName);
+            if (scooter == null || root == null)
+            {
+                EditorUtility.DisplayDialog("Race systems not found",
+                    "Open the race scene and run Add Race Systems to Open Scene first.", "OK");
+                return;
+            }
+            var old = root.transform.Find(MinimapName);
+            if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            var canvas = BuildMinimap(root.transform, scooter.transform, LoadFonts(), LoadArt());
+            Undo.RegisterCreatedObjectUndo(canvas.gameObject, "Add Minimap");
+            EditorSceneManager.MarkSceneDirty(root.scene);
+            Selection.activeGameObject = canvas.gameObject;
+            Debug.Log("[Race] Minimap added. Save the scene (Cmd+S).");
+        }
+
+        private const string MinimapName = "Minimap";
+
+        private static Canvas BuildMinimap(Transform root, Transform vehicle, Fonts f, Art art)
+        {
+            // 1 unit = 1 mm. 1 m ahead, 0.3 m below the eyes and 0.6 m right: out at the far right of the view,
+            // clear of the dashboard plate. Rides with the scooter like the rest of the HUD.
+            var canvas = MakeCanvas(root, MinimapName, new Vector2(300, 300), vehicle, 1f, -0.3f, 5);
+            canvas.GetComponent<RiderViewAnchor>().sideways = 0.6f;
+            var content = Group(canvas.transform, "Content");
+
+            // A faint dark backing keeps the white road readable against bright sky and concrete.
+            var backing = Img(content, "Backing", art.Panel, art.Overlay, Vector2.zero, new Vector2(300, 300));
+            backing.type = Image.Type.Sliced;
+            backing.color = new Color(0f, 0f, 0f, 0.35f);
+
+            var trackGo = new GameObject("Track", typeof(RectTransform), typeof(RawImage));
+            trackGo.transform.SetParent(content, false);
+            var trackRect = (RectTransform)trackGo.transform;
+            trackRect.sizeDelta = new Vector2(280, 280);
+            var trackImage = trackGo.GetComponent<RawImage>();
+            trackImage.material = art.Overlay;
+            trackImage.raycastTarget = false;
+
+            var markers = new GameObject("Racers", typeof(RectTransform)).transform as RectTransform;
+            markers.SetParent(content, false);
+            markers.sizeDelta = trackRect.sizeDelta;
+
+            var map = canvas.gameObject.AddComponent<RaceMinimap>();
+            SetRef(map, "group", content.GetComponent<CanvasGroup>());
+            SetRef(map, "trackImage", trackImage);
+            SetRef(map, "markerLayer", markers);
+            SetRef(map, "dot", art.Dot);
+            SetRef(map, "overlay", art.Overlay);
+            SetRef(map, "font", f.Accent);
+            SetRef(map, "fontMaterial", f.AccentMat);
+            return canvas;
         }
 
         // ------------------------------------------------------------------ building blocks
