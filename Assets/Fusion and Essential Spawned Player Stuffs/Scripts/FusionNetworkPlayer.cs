@@ -1,6 +1,8 @@
 using UnityEngine;
 using Fusion;
 using UnityEngine.InputSystem;
+using CommodoreCircuit.Characters;
+using CommodoreCircuit.Scooter;
 
 // The network avatar follows its owner's local XR rig; other clients see the synchronized result.
 [RequireComponent(typeof(NetworkObject))]
@@ -22,6 +24,46 @@ public class FusionNetworkPlayer : NetworkBehaviour
     // Fusion stores and replicates the color. When a received change is rendered, repaint this avatar.
     [Networked, OnChangedRender(nameof(ApplyPlayerColor))]
     public Color PlayerColor { get; set; }
+
+    // The outfit the owner picked on the lobby whiteboard; everyone else dresses this avatar in it.
+    [Networked, OnChangedRender(nameof(ApplyCharacter))]
+    public int CharacterIndex { get; set; }
+
+    // The scooter paint job they picked; everyone sees it on the little scooter parked beside the avatar.
+    [Networked, OnChangedRender(nameof(ApplySkin))]
+    public int SkinIndex { get; set; }
+
+    private CharacterModel character;
+    private LobbyScooterBuddy scooter;
+
+    private void ApplySkin()
+    {
+        if (scooter) scooter.SetSkin(SkinIndex);
+    }
+
+    private void ApplyCharacter()
+    {
+        if (character) character.Apply(CharacterIndex);
+    }
+
+    // Other players see the picked character instead of the plain head and torso. (Our own avatar stays
+    // hidden on our client; the lobby mirror shows us our own character.)
+    private void BuildCharacter()
+    {
+        HideBodyRenderers(head);
+        HideBodyRenderers(Neck.transform);
+        character = CharacterModel.CreateStanding(transform, CharacterIndex, head, GroundContact.transform);
+        character.AddMarker(ColorForPlayer(Object.StateAuthority));
+        scooter = LobbyScooterBuddy.Create(transform, head, GroundContact.transform, SkinIndex);
+    }
+
+    // Hide the old visuals, but leave text (name tags and the like) alone.
+    private static void HideBodyRenderers(Transform root)
+    {
+        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            if ((r is MeshRenderer || r is SkinnedMeshRenderer) && r.GetComponent<TMPro.TMP_Text>() == null)
+                r.enabled = false;
+    }
 
     // Derive a repeatable color from the player ID, without needing a manually assigned color list.
     public static Color ColorForPlayer(PlayerRef player)
@@ -58,6 +100,8 @@ public class FusionNetworkPlayer : NetworkBehaviour
         if (HasStateAuthority)
         {
             PlayerColor = ColorForPlayer(Object.StateAuthority);
+            CharacterIndex = CharacterSelection.Index;
+            SkinIndex = ScooterSkins.Index;
             // These paths refer to the local scene's XR rig, so only our own avatar should use them.
             headRig = GameObject.Find("XR Origin (XR Rig)/Camera Offset/Main Camera").transform;
             leftHandRig = GameObject.Find("XR Origin (XR Rig)/Camera Offset/Left Controller").transform;
@@ -70,6 +114,10 @@ public class FusionNetworkPlayer : NetworkBehaviour
             DisableAllRenderers(leftHand);
             DisableAllRenderers(rightHand);
             DisableAllRenderers(Neck.transform);
+        }
+        else
+        {
+            BuildCharacter();
         }
         // Apply the initial value explicitly; a change callback alone does not initialize the appearance.
         ApplyPlayerColor();
@@ -92,6 +140,8 @@ public class FusionNetworkPlayer : NetworkBehaviour
     {
         if (HasStateAuthority)
         {
+            if (CharacterIndex != CharacterSelection.Index) CharacterIndex = CharacterSelection.Index;
+            if (SkinIndex != ScooterSkins.Index) SkinIndex = ScooterSkins.Index;
             MapPoseToRig(head, headRig);
             MapPoseToRig(leftHand, leftHandRig);
             MapPoseToRig(rightHand, rightHandRig);

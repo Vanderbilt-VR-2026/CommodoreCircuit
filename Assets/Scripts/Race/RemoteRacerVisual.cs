@@ -1,3 +1,4 @@
+using CommodoreCircuit.Characters;
 using CommodoreCircuit.Scooter;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -21,7 +22,10 @@ namespace CommodoreCircuit.Race
 
         private Transform head;
         private Color color;
-        private Transform body;
+        private CharacterModel character;
+        private NetworkRacer racer;
+        private Transform scooterModel;
+        private int skin = -1;
         private bool built;
         private float nextTry;
 
@@ -41,7 +45,11 @@ namespace CommodoreCircuit.Race
                 built = TryBuild();
                 if (!built) return;
             }
-            PoseBody();
+            // The outfit arrives over the network; swap if this player changed it.
+            if (character && racer && racer.IsLive && racer.CharacterIndex != character.Index)
+                character.Apply(racer.CharacterIndex);
+            // Same for the scooter's paint job.
+            if (scooterModel && racer && racer.IsLive && racer.SkinIndex != skin) DressScooter(racer.SkinIndex);
         }
 
         private bool TryBuild()
@@ -52,7 +60,17 @@ namespace CommodoreCircuit.Race
 
             Material sample = CopyScooterModel(source.transform);
             BuildRider(sample);
+            // Bots have no network racer; they all patrol in the campus-security skin.
+            DressScooter(GetComponent<BotRacer>() ? ScooterSkins.SecurityIndex : racer && racer.IsLive ? racer.SkinIndex : 0);
             return true;
+        }
+
+        // Repaint the copy and add the skin's extra parts (leaf, seeds, light bar...).
+        private void DressScooter(int index)
+        {
+            skin = ScooterSkins.Wrap(index);
+            ScooterSkins.Apply(scooterModel, skin);
+            ScooterSkins.AddDecor(scooterModel, scooterModel, Vector3.zero, skin);
         }
 
         // A flat copy of every visible mesh on our scooter, posed the same relative to the
@@ -61,12 +79,13 @@ namespace CommodoreCircuit.Race
         {
             var model = new GameObject("Scooter Model").transform;
             model.SetParent(transform, false);
+            scooterModel = model;
             Matrix4x4 toScooter = scooter.worldToLocalMatrix;
             Material sample = null;
 
             foreach (var source in scooter.GetComponentsInChildren<MeshRenderer>())
             {
-                if (!source.enabled || IsRiderPart(source.transform, scooter)) continue;
+                if ((!source.enabled && !ScooterSkins.IsSkinHidden(source)) || IsRiderPart(source.transform, scooter)) continue;
                 var filter = source.GetComponent<MeshFilter>();
                 if (!filter || !filter.sharedMesh) continue;
 
@@ -93,42 +112,20 @@ namespace CommodoreCircuit.Race
             {
                 if (t.GetComponent<Camera>() || t.GetComponent<Canvas>() || t.GetComponent<ScooterHandlebar>()) return true;
                 if (t.name == "VRRig" || t.name.EndsWith("HandAnchor") || t.name == "Third Person Rider") return true;
+                if (t.name == ScooterSkins.DecorName) return true;   // rebuilt from the skin number instead
             }
             return false;
         }
 
+        // The chosen character, riding on the scooter, with a gem in the player's colour above the head
+        // that matches their scoreboard row.
         private void BuildRider(Material sample)
         {
-            Material skin = Tinted(sample, color);
-            Material visor = Tinted(sample, new Color(0.08f, 0.08f, 0.1f));
-
-            body = Primitive(PrimitiveType.Capsule, "Rider Body", transform, skin);
-
-            Transform headParent = head ? head : transform;
-            var headBall = Primitive(PrimitiveType.Sphere, "Rider Head", headParent, skin);
-            headBall.localScale = Vector3.one * 0.24f;
-            if (!head) headBall.localPosition = Vector3.up * 1.7f;
-
-            // A dark strip on the face, so you can tell which way they're looking.
-            var face = Primitive(PrimitiveType.Cube, "Rider Visor", headBall, visor);
-            face.localPosition = new Vector3(0f, 0.08f, 0.42f);
-            face.localScale = new Vector3(0.75f, 0.28f, 0.2f);
-        }
-
-        // Stretch the body from the deck up to just under the head, leaning as the rider leans.
-        private void PoseBody()
-        {
-            if (!body) return;
-            Vector3 bottom = new Vector3(0f, DeckHeight, -0.1f);
-            Vector3 top = head ? transform.InverseTransformPoint(head.position) - Vector3.up * NeckDrop
-                               : new Vector3(0f, 1.7f - NeckDrop, 0f);
-            Vector3 span = top - bottom;
-            // Before the first head update arrives the head sits at the root; keep a sane shape.
-            if (span.y < 0.4f) span = new Vector3(0f, 1.2f, 0f);
-
-            body.localPosition = bottom + span * 0.5f;
-            body.localRotation = Quaternion.FromToRotation(Vector3.up, span);
-            body.localScale = new Vector3(0.34f, span.magnitude * 0.5f, 0.26f);
+            racer = GetComponent<NetworkRacer>();
+            // Bots have no network racer: they all dress as campus security.
+            int index = racer && racer.IsLive ? racer.CharacterIndex : GetComponent<BotRacer>() ? CharacterSelection.GuardIndex : 0;
+            character = CharacterModel.Create(transform, index, head, new Vector3(0f, 1.7f, 0f));
+            character.AddMarker(color);
         }
 
         private static Transform Primitive(PrimitiveType type, string name, Transform parent, Material material)
