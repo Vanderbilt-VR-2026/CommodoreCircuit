@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Black and Gold Mystery Box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;900&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: game loot reveal, dramatic, premium, a little playful
+IDEA: the treasure pedestal in a game's shop screen, box floating and pulsing
+PICTURE: full-screen 3D black lacquer box with gold trim and question marks, on a gold-rimmed pedestal
+COLOUR and TYPE: near-black stage, gold #e2b54a accent, warm light; Cinzel titles, Inter controls
+LAYOUT: canvas fills the screen; title top left, reward banner centre, controls bottom centre
+*/
+:root{color-scheme:dark;--bg:#07070a;--ink:#f3e7c9;--gold:#e2b54a;--gold2:#fff0b8;--mute:#a8987a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 45%,#1d1710 0%,#0b0a0c 55%,#040405 100%)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#stage canvas:active{cursor:grabbing}
+header{position:fixed;top:0;left:0;padding:clamp(16px,3vw,32px);pointer-events:none}
+h1{font:900 clamp(26px,4vw,44px)/1.05 Cinzel,Georgia,serif;margin:0;background:linear-gradient(180deg,var(--gold2),var(--gold) 55%,#9a6f1c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 10px rgba(226,181,74,.25))}
+header p{margin:6px 0 0;color:var(--mute);font-size:14px}
+#reward{position:fixed;left:50%;top:16%;transform:translate(-50%,-10px);text-align:center;opacity:0;transition:opacity .5s,transform .5s;pointer-events:none;width:min(90vw,520px)}
+#reward.on{opacity:1;transform:translate(-50%,0)}
+#reward .tier{font:600 15px Inter,sans-serif;letter-spacing:.02em}
+#reward .name{font:900 clamp(24px,4.4vw,40px)/1.1 Cinzel,Georgia,serif;color:var(--gold2);text-shadow:0 0 24px rgba(255,200,90,.55)}
+nav{position:fixed;left:50%;bottom:clamp(14px,3vw,28px);transform:translateX(-50%);display:flex;gap:10px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}
+button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid rgba(226,181,74,.55);background:rgba(20,16,10,.75);color:var(--ink);cursor:pointer;backdrop-filter:blur(6px)}
+button:hover{border-color:var(--gold);background:rgba(40,30,14,.85)}
+button:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}
+button.main{background:linear-gradient(180deg,#f3cf6c,#b9862a);color:#1a1206;border-color:#ffe39a}
+button[aria-pressed=true]{border-color:var(--gold2);color:var(--gold2)}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;pointer-events:none}
+@media(max-width:600px){#reward{top:22%}button{padding:0 14px;font-size:14px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="load">Loading the box…</div>
+<header><h1>Mystery Box</h1><p>Drag to rotate · scroll to zoom · tap the box to open</p></header>
+<div id="reward" aria-live="polite"><div class="tier" id="tier"></div><div class="name" id="rname"></div></div>
+<nav>
+  <button class="main" id="bOpen">Open box</button>
+  <button id="bShake">Shake</button>
+  <button id="bSpin" aria-pressed="true">Auto-spin</button>
+</nav>
+<script>addEventListener('error',e=>{let d=document.getElementById('err');if(!d){d=document.createElement('div');d.id='err';d.style.cssText='position:fixed;left:50%;top:45%;transform:translateX(-50%);max-width:90vw;padding:14px 18px;border:1px solid #e2b54a;border-radius:12px;background:#140f08;color:#f3e7c9;font:14px Inter,sans-serif;text-align:center';document.body.appendChild(d);}d.textContent='The 3D view could not start: '+(e.message||'unknown error')+'. Your browser may have WebGL turned off.';});</script>
+<script src="three.min.js"></script>
+<script src="OrbitControls.js"></script>
+<script>
+{
+const stage=document.getElementById('stage');
+if(!window.THREE){document.getElementById('load').textContent='3D library could not load.';}
+else{
+document.getElementById('load').remove();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.15;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(38,1,0.1,100);
+camera.position.set(4.6,3.4,6.2);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.target.set(0,1.25,0);controls.enableDamping=true;controls.enablePan=false;
+controls.minDistance=4.5;controls.maxDistance=13;controls.maxPolarAngle=Math.PI*0.52;
+
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;}
+
+// Studio environment for metallic reflections
+const pm=new THREE.PMREMGenerator(renderer);
+const envScene=new THREE.Scene();
+const envTex=canvasTex(64,256,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#0a0a0a');gr.addColorStop(.38,'#4a3a22');gr.addColorStop(.47,'#fff1cc');gr.addColorStop(.53,'#7a5a2a');gr.addColorStop(1,'#050505');g.fillStyle=gr;g.fillRect(0,0,w,h);});
+envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10,32,16),new THREE.MeshBasicMaterial({map:envTex,side:THREE.BackSide})));
+[[6,4,3],[-6,3,-2],[0,7,-5]].forEach(p=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(4,2.5),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide}));m.position.set(...p);m.lookAt(0,0,0);envScene.add(m);});
+scene.environment=pm.fromScene(envScene,0.04).texture;
+
+// Lights
+scene.add(new THREE.AmbientLight(0x3a2c18,0.6));
+const key=new THREE.SpotLight(0xfff0d0,2.2,30,0.55,0.6);key.position.set(5,9,6);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.bias=-0.0005;scene.add(key);
+const rim=new THREE.DirectionalLight(0xffb347,1.2);rim.position.set(-6,4,-6);scene.add(rim);
+const inner=new THREE.PointLight(0xffc860,0,8,2);inner.position.set(0,2.2,0);scene.add(inner);
+
+// Materials
+const gold=new THREE.MeshStandardMaterial({color:0xd9aa3e,metalness:1,roughness:0.26,envMapIntensity:1.3});
+const black=new THREE.MeshStandardMaterial({color:0x0b0b0e,metalness:0.55,roughness:0.32,envMapIntensity:0.9});
+const glowTop=new THREE.MeshStandardMaterial({color:0x2a1c05,emissive:0xffc24a,emissiveIntensity:0.2,roughness:0.6});
+
+// Question-mark texture
+const qTex=canvasTex(512,512,()=>{});
+function drawQ(font){const c=qTex.image,g=c.getContext('2d');g.clearRect(0,0,512,512);
+  g.strokeStyle='#e2b54a';g.lineWidth=14;g.strokeRect(46,46,420,420);g.lineWidth=4;g.strokeRect(70,70,372,372);
+  g.font=`900 340px ${font}`;g.textAlign='center';g.textBaseline='middle';
+  const gr=g.createLinearGradient(0,90,0,430);gr.addColorStop(0,'#fff3c4');gr.addColorStop(.5,'#e8b947');gr.addColorStop(1,'#9b6a17');
+  g.fillStyle=gr;g.fillText('?',256,282);qTex.needsUpdate=true;}
+drawQ('Georgia, serif');
+if(document.fonts)document.fonts.load('900 340px Cinzel').then(()=>drawQ('Cinzel, Georgia, serif')).catch(()=>{});
+const qMat=new THREE.MeshStandardMaterial({map:qTex,transparent:true,metalness:0.9,roughness:0.25,emissive:0xffb830,emissiveMap:qTex,emissiveIntensity:0.35,depthWrite:false});
+
+function trim(group,w,h,d,cy,t){
+  const hw=w/2,hh=h/2,hd=d/2;
+  for(const sy of[-1,1])for(const sz of[-1,1]){const m=new THREE.Mesh(new THREE.BoxGeometry(w+t,t,t),gold);m.position.set(0,cy+sy*hh,sz*hd);group.add(m);}
+  for(const sy of[-1,1])for(const sx of[-1,1]){const m=new THREE.Mesh(new THREE.BoxGeometry(t,t,d+t),gold);m.position.set(sx*hw,cy+sy*hh,0);group.add(m);}
+  for(const sx of[-1,1])for(const sz of[-1,1]){const m=new THREE.Mesh(new THREE.BoxGeometry(t,h+t,t),gold);m.position.set(sx*hw,cy,sz*hd);group.add(m);}
+  for(const sx of[-1,1])for(const sy of[-1,1])for(const sz of[-1,1]){const m=new THREE.Mesh(new THREE.BoxGeometry(t*1.7,t*1.7,t*1.7),gold);m.position.set(sx*hw,cy+sy*hh,sz*hd);group.add(m);}
+}
+function faces(group,w,h,d,cy,size,top){
+  const p=new THREE.PlaneGeometry(size,size),e=0.004;
+  [[0,0,d/2+e,0],[0,0,-d/2-e,Math.PI],[w/2+e,0,0,Math.PI/2],[-w/2-e,0,0,-Math.PI/2]].forEach(([x,y,z,r])=>{const m=new THREE.Mesh(p,qMat);m.position.set(x,cy+y,z);m.rotation.y=r;group.add(m);});
+  if(top){const m=new THREE.Mesh(p,qMat);m.position.set(0,cy+h/2+e,0);m.rotation.x=-Math.PI/2;group.add(m);}
+}
+
+// Box
+const box=new THREE.Group();scene.add(box);
+const W=2,BH=1.7,LH=0.42,LW=2.1;
+const body=new THREE.Mesh(new THREE.BoxGeometry(W,BH,W),[black,black,glowTop,black,black,black]);
+body.position.y=BH/2;body.castShadow=true;box.add(body);
+trim(box,W,BH,W,BH/2,0.1);faces(box,W,BH,W,BH/2-0.02,1.35,false);
+const lock=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.42,0.08),gold);lock.position.set(0,BH-0.18,W/2+0.06);box.add(lock);
+const hole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.1,16),black);hole.rotation.x=Math.PI/2;hole.position.set(0,BH-0.22,W/2+0.08);box.add(hole);
+
+const hinge=new THREE.Group();hinge.position.set(0,BH,-LW/2);box.add(hinge);
+const lid=new THREE.Group();lid.position.set(0,0,LW/2);hinge.add(lid);
+const lidMesh=new THREE.Mesh(new THREE.BoxGeometry(LW,LH,LW),black);lidMesh.position.y=LH/2;lidMesh.castShadow=true;lid.add(lidMesh);
+trim(lid,LW,LH,LW,LH/2,0.1);
+const qTop=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.5),qMat);qTop.rotation.x=-Math.PI/2;qTop.position.y=LH+0.004;lid.add(qTop);
+const band=new THREE.Mesh(new THREE.BoxGeometry(LW+0.02,0.08,LW+0.02),gold);band.position.y=LH/2;lid.add(band);
+box.traverse(o=>{if(o.isMesh&&o.material!==qMat)o.castShadow=true;});
+
+// Pedestal
+const ped=new THREE.Mesh(new THREE.CylinderGeometry(2.1,2.3,0.35,64),black);ped.position.y=-0.55;ped.receiveShadow=true;scene.add(ped);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(2.12,0.05,12,96),gold);ring.rotation.x=Math.PI/2;ring.position.y=-0.38;scene.add(ring);
+const ring2=ring.clone();ring2.scale.setScalar(1.085);ring2.position.y=-0.72;scene.add(ring2);
+const shadowTex=canvasTex(256,256,(g)=>{const r=g.createRadialGradient(128,128,10,128,128,128);r.addColorStop(0,'rgba(255,190,80,.35)');r.addColorStop(1,'rgba(255,190,80,0)');g.fillStyle=r;g.fillRect(0,0,256,256);});
+const glowDisc=new THREE.Mesh(new THREE.PlaneGeometry(4,4),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+glowDisc.rotation.x=-Math.PI/2;glowDisc.position.y=-0.37;scene.add(glowDisc);
+
+// Beam and sparkles
+const beamTex=canvasTex(8,256,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'rgba(255,220,140,0)');gr.addColorStop(1,'rgba(255,220,140,1)');g.fillStyle=gr;g.fillRect(0,0,w,h);});
+const beam=new THREE.Mesh(new THREE.CylinderGeometry(1.2,0.85,4.5,40,1,true),new THREE.MeshBasicMaterial({map:beamTex,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+beam.position.y=BH+2.25;box.add(beam);
+const N=220,pos=new Float32Array(N*3),spd=new Float32Array(N);
+function seed(i,y){const a=Math.random()*6.283,r=Math.random()*0.85;pos[i*3]=Math.cos(a)*r;pos[i*3+1]=y;pos[i*3+2]=Math.sin(a)*r;spd[i]=0.6+Math.random()*1.4;}
+for(let i=0;i<N;i++)seed(i,BH+Math.random()*4);
+const pGeo=new THREE.BufferGeometry();pGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+const dot=canvasTex(64,64,(g)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,250,220,1)');r.addColorStop(.3,'rgba(255,200,90,.8)');r.addColorStop(1,'rgba(255,180,60,0)');g.fillStyle=r;g.fillRect(0,0,64,64);});
+const sparks=new THREE.Points(pGeo,new THREE.PointsMaterial({map:dot,size:0.16,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+box.add(sparks);
+
+// Ambient floating dust
+const D=120,dPos=new Float32Array(D*3);for(let i=0;i<D;i++){dPos[i*3]=(Math.random()-.5)*14;dPos[i*3+1]=Math.random()*7-1;dPos[i*3+2]=(Math.random()-.5)*14;}
+const dGeo=new THREE.BufferGeometry();dGeo.setAttribute('position',new THREE.BufferAttribute(dPos,3));
+const dust=new THREE.Points(dGeo,new THREE.PointsMaterial({map:dot,size:0.07,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false}));scene.add(dust);
+
+// Rewards
+const loot=[['Legendary','#ffb13b','Crown of the Gilded Night'],['Epic','#c77dff','Obsidian Phoenix Blade'],['Rare','#4fb3ff','Sapphire Grappling Hook'],['Legendary','#ffb13b','Midas Gauntlet'],['Epic','#c77dff','Shadowgold Wings'],['Rare','#4fb3ff','Lucky Coin ×500']];
+const rw=document.getElementById('reward'),tier=document.getElementById('tier'),rname=document.getElementById('rname');
+
+let open=false,lidA=0,shakeT=0,spin=!reduce,openT=0;
+const bOpen=document.getElementById('bOpen'),bSpin=document.getElementById('bSpin');
+bSpin.setAttribute('aria-pressed',String(spin));
+function setOpen(v){open=v;bOpen.textContent=open?'Close box':'Open box';
+  if(open){const l=loot[Math.floor(Math.random()*loot.length)];tier.textContent=l[0];tier.style.color=l[1];rname.textContent=l[2];openT=0;setTimeout(()=>{if(open)rw.classList.add('on');},650);}
+  else rw.classList.remove('on');}
+bOpen.addEventListener('click',()=>{if(!open){shakeT=0.6;setTimeout(()=>setOpen(true),reduce?0:550);}else setOpen(false);});
+document.getElementById('bShake').addEventListener('click',()=>{shakeT=0.9;});
+bSpin.addEventListener('click',()=>{spin=!spin;bSpin.setAttribute('aria-pressed',String(spin));});
+
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];});
+renderer.domElement.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down[0],e.clientY-down[1]);down=null;if(moved>6)return;
+  const r=renderer.domElement.getBoundingClientRect();ptr.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);ray.setFromCamera(ptr,camera);
+  if(ray.intersectObject(box,true).length)bOpen.click();});
+
+const ro=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<600?48:38;camera.updateProjectionMatrix();});ro.observe(stage);
+
+const clock=new THREE.Clock();
+function tick(){const dt=Math.min(clock.getDelta(),0.05),t=clock.elapsedTime;
+  if(spin&&!open)box.rotation.y+=dt*0.45;
+  box.position.y=reduce?0.05:0.1+Math.sin(t*1.6)*0.07;
+  if(shakeT>0){shakeT-=dt;const k=shakeT*0.09;box.rotation.z=Math.sin(t*55)*k;box.position.x=Math.sin(t*47)*k;}else{box.rotation.z*=0.8;box.position.x*=0.8;}
+  if(!open&&!reduce&&shakeT<=0){const p=t%5;hinge.rotation.x=p>4.4&&p<4.8?-Math.abs(Math.sin(p*40))*0.08:0;}
+  lidA+=((open?-1.95:0)-lidA)*Math.min(1,dt*5);if(open||Math.abs(lidA)>0.01)hinge.rotation.x=lidA;
+  const o=Math.min(1,Math.abs(lidA)/1.95);openT+=dt;
+  beam.material.opacity=o*(0.32+Math.sin(t*4)*0.06);beam.rotation.y+=dt*0.4;
+  sparks.material.opacity=o;inner.intensity=o*3.5;glowTop.emissiveIntensity=0.2+o*2.2;
+  if(o>0.05){for(let i=0;i<N;i++){pos[i*3+1]+=spd[i]*dt*1.3;pos[i*3]*=1+dt*0.15;pos[i*3+2]*=1+dt*0.15;if(pos[i*3+1]>BH+4.5)seed(i,BH);}pGeo.attributes.position.needsUpdate=true;}
+  qMat.emissiveIntensity=0.3+Math.sin(t*2.2)*0.15;
+  dust.rotation.y+=dt*0.02;
+  controls.update();renderer.render(scene,camera);requestAnimationFrame(tick);}
+tick();
+}
+}
+</script>
+</body>
+</html>

@@ -18,6 +18,8 @@ public class XRGrabNetworkInteractable : NetworkBehaviour, IStateAuthorityChange
     {
         _grab = GetComponent<XRGrabInteractable>();
         body = GetComponent<Rigidbody>();
+        // Pickup and throw buzzes in the hand holding it (apples, vending snacks, anything grabbable).
+        if (!GetComponent<CommodoreCircuit.Lobby.GrabHaptics>()) gameObject.AddComponent<CommodoreCircuit.Lobby.GrabHaptics>();
     }
 
     // Listen for local XR selection (grab) and release while this component is enabled.
