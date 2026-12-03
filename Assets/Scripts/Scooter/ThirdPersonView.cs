@@ -47,6 +47,12 @@ namespace CommodoreCircuit.Scooter
         /// </summary>
         public static bool Frozen { get; set; }
 
+        /// <summary>
+        /// Switches the chase camera off completely (the victory overlook moves the camera itself while this is
+        /// set). The rig goes back to its normal riding pose, and the view re-applies when this is cleared.
+        /// </summary>
+        public static bool Suspended { get; set; }
+
         [Header("Camera")]
         [Tooltip("How far behind the rider the camera sits (m).")]
         [SerializeField, Min(0.5f)] private float distanceBehind = 3.6f;
@@ -92,6 +98,7 @@ namespace CommodoreCircuit.Scooter
             Instance = null;
             Enabled = false;
             Frozen = false;
+            Suspended = false;
             Changed = null;
         }
 
@@ -133,7 +140,7 @@ namespace CommodoreCircuit.Scooter
             if (applied && scooter != appliedScooter) Release();
 
             Transform rig = scooter ? ResolveRig() : null;
-            bool want = Enabled && scooter != null && rig != null;
+            bool want = Enabled && !Suspended && scooter != null && rig != null;
             if (want)
             {
                 if (!applied || rig != appliedRig) Apply(rig);

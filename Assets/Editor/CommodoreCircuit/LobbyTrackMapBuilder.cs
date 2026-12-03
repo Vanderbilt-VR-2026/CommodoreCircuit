@@ -4,6 +4,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using CommodoreCircuit.Characters;
 
 namespace CommodoreCircuit.EditorTools
 {
@@ -102,6 +103,31 @@ namespace CommodoreCircuit.EditorTools
                 }
             }
 
+            // The race track's centreline, so little racers can drive round the model. Sampled evenly, starting at the
+            // start line, in the Alumni scene's world space (turned into the model's space further down).
+            var worldPath = new List<Vector3>();
+            float averageHalfWidth = 4f;
+            var raceTrack = Object.FindFirstObjectByType<CommodoreCircuit.Race.RaceTrack>();
+            if (raceTrack != null)
+            {
+                raceTrack.Load();
+                if (raceTrack.IsReady)
+                {
+                    const int samples = 240;
+                    float startDistance = raceTrack.Project(raceTrack.StartPosition).Distance;
+                    float widthSum = 0f;
+                    for (int i = 0; i < samples; i++)
+                    {
+                        Vector3 point = raceTrack.PositionAt(startDistance + raceTrack.LapLength * i / samples);
+                        worldPath.Add(point);
+                        widthSum += raceTrack.Project(point).HalfWidth;
+                    }
+                    averageHalfWidth = widthSum / samples;
+                }
+                else Debug.LogWarning("LobbyTrackMapBuilder: the race track has no data, so the table map gets no little racers.");
+            }
+            else Debug.LogWarning("LobbyTrackMapBuilder: no RaceTrack in the Alumni scene, so the table map gets no little racers.");
+
             if (pieces.Count == 0 || !haveBounds)
             {
                 EditorUtility.DisplayDialog("Nothing to copy", "I couldn't find any scenery or track meshes in the Alumni Lawn scene. Nothing was changed.", "OK");
@@ -186,6 +212,22 @@ namespace CommodoreCircuit.EditorTools
             map.localPosition = new Vector3(0f, 0.0215f, 0f);
             map.localRotation = Quaternion.Euler(0f, turned ? 90f : 0f, 0f);
             map.localScale = new Vector3(scale, scale * HeightBoost, scale);
+
+            // Little racers: the path in the model's own space (the original map's metres, road layer height).
+            if (worldPath.Count >= 3)
+            {
+                var racers = mapRoot.gameObject.AddComponent<LobbyMapRacers>();
+                racers.map = map;
+                racers.halfWidth = averageHalfWidth;
+                var local = new Vector3[worldPath.Count];
+                for (int i = 0; i < local.Length; i++)
+                {
+                    Vector3 q = recentre.MultiplyPoint3x4(worldPath[i]);
+                    q.y += 4 * layerStep;   // the track road is layer 4
+                    local[i] = q;
+                }
+                racers.path = local;
+            }
 
             foreach (var pair in built)
             {

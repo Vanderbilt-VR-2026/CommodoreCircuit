@@ -173,8 +173,8 @@ namespace CommodoreCircuit.Race
             {
                 // In third-person view the camera floats behind the scooter, so show the rider
                 // sitting on it instead of wherever the camera happens to be.
-                if (me.Scooter && me.Scooter.ThirdPersonControls)
-                    head.SetPositionAndRotation(scooter.TransformPoint(0f, me.Scooter.RiderEyeHeight, 0f), scooter.rotation);
+                if (VictoryOverlook.Active || (me.Scooter && me.Scooter.ThirdPersonControls))
+                    head.SetPositionAndRotation(scooter.TransformPoint(0f, me.Scooter ? me.Scooter.RiderEyeHeight : 1.2f, 0f), scooter.rotation);
                 else
                     head.SetPositionAndRotation(eyes.transform.position, eyes.transform.rotation);
             }

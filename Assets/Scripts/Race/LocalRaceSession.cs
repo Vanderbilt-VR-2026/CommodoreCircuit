@@ -63,6 +63,15 @@ namespace CommodoreCircuit.Race
             botRacers.Clear();
         }
 
+        private const float SoloWatchSeconds = 100f;
+
+        private bool AllBotsFinished()
+        {
+            foreach (var bot in botRacers)
+                if (bot && !bot.Finished) return false;
+            return true;
+        }
+
         private void BeginCountdown()
         {
             goTime = Time.time + getReadySeconds + countdownSeconds;
@@ -112,7 +121,11 @@ namespace CommodoreCircuit.Race
                     if (me && me.Finished)
                     {
                         if (finishedAt < 0f) finishedAt = Time.time;
-                        phase = RacePhase.Results;
+                        // With a victory overlook in the scene you watch the bots finish from above, so the race
+                        // runs on until they're all done (or a long grace time passes). Otherwise it ends now.
+                        bool watch = VictoryOverlook.Available && botRacers.Count > 0 && !AllBotsFinished()
+                            && Time.time - finishedAt < SoloWatchSeconds;
+                        if (!watch) phase = RacePhase.Results;
                     }
                     break;
             }

@@ -45,7 +45,7 @@ namespace CommodoreCircuit.Race.UI
 
             Transform eye = cachedCamera.transform;
 
-            if (pinToScreenInThirdPerson && ThirdPersonView.Enabled)
+            if (pinToScreenInThirdPerson && (ThirdPersonView.Enabled || CommodoreCircuit.Race.VictoryOverlook.Active))
             {
                 // Sit in the camera's own frame: always at the bottom of the screen, whatever the scooter does.
                 if (!hasSmoothedView) { smoothedView = eye.rotation; hasSmoothedView = true; }
