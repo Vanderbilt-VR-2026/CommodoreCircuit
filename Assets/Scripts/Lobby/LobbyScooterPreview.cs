@@ -17,6 +17,9 @@ namespace CommodoreCircuit.Lobby
         [Header("Look")]
         [Tooltip("Optional scooter model. Leave empty to build a simple Lemon-coloured scooter from primitives.")]
         public GameObject scooterPrefab;
+        [Tooltip("Material the simple scooter and riders are built from (recoloured per part). Must be a URP material " +
+                 "that's in the build: the primitives' own default material isn't drawn on Quest and shows pink.")]
+        public Material partMaterial;
         public bool addRider = true;
         public Color[] riderColors =
         {
@@ -160,10 +163,11 @@ namespace CommodoreCircuit.Lobby
             return go.transform;
         }
 
-        // Copies the primitive's default material, so the shader is always in the build (no Shader.Find).
+        // Copies Part Material (a real asset, so its shader is in the build), recoloured.
+        // Falls back to the primitive's default material, which only draws in the editor.
         private Material MaterialFor(Color color, Material template)
         {
-            if (!baseMaterial) baseMaterial = template;
+            if (!baseMaterial) baseMaterial = partMaterial ? partMaterial : template;
             if (!materials.TryGetValue(color, out Material m))
             {
                 m = new Material(baseMaterial) { color = color };

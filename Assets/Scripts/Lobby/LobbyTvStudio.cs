@@ -48,6 +48,10 @@ namespace CommodoreCircuit.Lobby
         public TMP_Text[] subtitles;
         public CanvasGroup[] captions;
 
+        [Header("Cost")]
+        [Tooltip("The studio camera draws one frame in this many. 2 = about 36 fps on Quest, plenty for a TV, at half the cost.")]
+        [Min(1)] public int renderEvery = 2;
+
         private int shot = -1;
         private float shotStart;
 
@@ -55,6 +59,8 @@ namespace CommodoreCircuit.Lobby
 
         private void Update()
         {
+            // The render texture keeps the last picture between draws.
+            if (studioCamera) studioCamera.enabled = Time.frameCount % Mathf.Max(1, renderEvery) == 0;
             if (turntable) turntable.Rotate(0f, spinSpeed * Time.deltaTime, 0f, Space.Self);
             if (shots == null || shots.Length == 0 || !studioCamera || !focus) return;
 

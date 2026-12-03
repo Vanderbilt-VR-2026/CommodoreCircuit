@@ -814,7 +814,7 @@ namespace CommodoreCircuit.EditorTools
         {
             var texture = AssetDatabase.LoadAssetAtPath<RenderTexture>(RenderTexturePath);
             if (texture) return texture;
-            texture = new RenderTexture(768, 432, 24) { name = "TV Studio", antiAliasing = 4 };
+            texture = new RenderTexture(768, 432, 24) { name = "TV Studio", antiAliasing = 1 };   // MSAA here costs a lot on Quest
             AssetDatabase.CreateAsset(texture, RenderTexturePath);
             return texture;
         }
