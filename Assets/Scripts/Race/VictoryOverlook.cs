@@ -31,9 +31,11 @@ namespace CommodoreCircuit.Race
         public static bool Active { get; private set; }
         /// <summary>The results board waits while this is true (from the finish until you are back on the ground).</summary>
         public static bool HoldResults { get; private set; }
+        /// <summary>How many times bigger than normal the viewer is (1 on the ground). On-screen panels scale with it.</summary>
+        public static float ViewScale { get; private set; } = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Instance = null; Active = false; HoldResults = false; }
+        private static void ResetStatics() { Instance = null; Active = false; HoldResults = false; ViewScale = 1f; }
 
         [Header("Scene objects (filled in by the builder)")]
         [Tooltip("Everything you see up there. Kept switched off until you finish.")]
@@ -48,6 +50,20 @@ namespace CommodoreCircuit.Race
         public Vector2 deckHalfSize = new Vector2(6f, 4f);
         [Tooltip("Half the table top's size (x, z). You can't walk into it.")]
         public Vector2 tableHalfSize = new Vector2(2.3f, 1.1f);
+
+        [Header("Giant mode")]
+        [Tooltip("On: you become a giant standing over the real course and watch the actual race. Off: the floating platform with the tabletop model.")]
+        public bool giantMode = true;
+        [Tooltip("How many times bigger than normal you are. Bigger = a wider view, but the racers look smaller.")]
+        public float giantScale = 30f;
+        [Tooltip("Walking speed while giant, in metres per second per unit of scale (1.2 x 30 = 36 m/s).")]
+        public float giantWalkSpeed = 1.2f;
+        [Tooltip("How far past the edge of the course you can wander (m).")]
+        public float giantRoam = 150f;
+
+        [Header("Testing")]
+        [Tooltip("Press K (keyboard) at any time to jump into the overlook without finishing the race, and K again to leave.")]
+        public bool testKey = true;
 
         [Header("Feel")]
         [Tooltip("Seconds between crossing the line and being whisked up (the FINISH banner plays first).")]
@@ -64,6 +80,7 @@ namespace CommodoreCircuit.Race
 
         private const float BaseRacerScale = 0.012f;   // same as the lobby table's little racers
 
+        private bool forced;   // started with the test key: stays until K is pressed again
         private enum State { Idle, Entering, God, Leaving }
         private State state = State.Idle;
         private bool armed = true;
@@ -78,6 +95,14 @@ namespace CommodoreCircuit.Race
         private float yaw, pitch = 28f;
         private float godTime;
         private bool snapLatch;
+
+        // Giant mode
+        private bool giantNow;
+        private float viewScale = 1f;
+        private float groundY;
+        private Bounds courseBounds;
+        private Vector3 savedLocalScale = Vector3.one;
+        private readonly List<Renderer> hiddenHands = new List<Renderer>();
 
         private InputAction moveAction, turnAction, skipAction;
 
@@ -125,6 +150,7 @@ namespace CommodoreCircuit.Race
                 if (Active) ThirdPersonView.Suspended = false;
                 Active = false;
                 HoldResults = false;
+                ViewScale = 1f;
             }
             moveAction?.Dispose();
             turnAction?.Dispose();
@@ -137,6 +163,13 @@ namespace CommodoreCircuit.Race
 
         private void Update()
         {
+            var keyboard = Keyboard.current;
+            if (testKey && keyboard != null && keyboard.kKey.wasPressedThisFrame)
+            {
+                if (state == State.Idle) TryForce();
+                else if (state == State.God) StartCoroutine(Leave());
+            }
+
             switch (state)
             {
                 case State.Idle: TryStart(); break;
@@ -156,6 +189,16 @@ namespace CommodoreCircuit.Race
             StartCoroutine(Enter(me));
         }
 
+        // The K key: straight into the overlook, whatever the race is doing.
+        private void TryForce()
+        {
+            var me = RaceProgress.Local;
+            if (me == null || me.Scooter == null) return;
+            if (map == null || standPoint == null || visuals == null) return;
+            forced = true;
+            StartCoroutine(Enter(me));
+        }
+
         private static bool StillRacing()
         {
             var session = RaceSession.Current;
@@ -167,15 +210,15 @@ namespace CommodoreCircuit.Race
             HoldResults = true;
             state = State.Entering;
 
-            // Let the FINISH banner play and the scooter roll to a stop.
-            for (float t = 0f; t < enterDelay; t += Time.unscaledDeltaTime)
+            // Let the FINISH banner play and the scooter roll to a stop (no wait with the test key).
+            for (float t = 0f; t < (forced ? 0f : enterDelay); t += Time.unscaledDeltaTime)
             {
                 if (!StillRacing() || RaceProgress.Local != me) { Abort(); yield break; }
                 yield return null;
             }
 
             yield return Fade(1f);
-            if (!StillRacing() || RaceProgress.Local != me) { yield return Fade(0f); Abort(); yield break; }
+            if (RaceProgress.Local != me || (!forced && !StillRacing())) { yield return Fade(0f); Abort(); yield break; }
 
             // Switch the third-person chase camera off and give it a couple of frames to hand the rig back,
             // so the pose saved below is the normal riding pose.
@@ -190,6 +233,7 @@ namespace CommodoreCircuit.Race
 
         private void Abort()
         {
+            forced = false;
             HoldResults = false;
             state = State.Idle;
         }
@@ -204,6 +248,7 @@ namespace CommodoreCircuit.Race
 
             savedLocalPosition = rig.localPosition;
             savedLocalRotation = rig.localRotation;
+            savedLocalScale = rig.localScale;
 
             // The scooter moves itself in FixedUpdate: switching it off parks it exactly where it is. This also stops
             // the thumbsticks (used for walking here) from steering it.
@@ -213,12 +258,29 @@ namespace CommodoreCircuit.Race
                 scooter.enabled = false;
             }
 
-            visuals.SetActive(true);
-            stand = standPoint.position;
-            Vector3 toTable = map.position - stand;
-            toTable.y = 0f;
-            yaw = toTable.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toTable).eulerAngles.y : 0f;
-            pitch = 28f;
+            // Giant mode needs the course outline to know where to stand; without it, fall back to the platform.
+            Vector3 giantStand = Vector3.zero, lookAt = Vector3.zero;
+            giantNow = giantMode && PrepareGiant(out giantStand, out lookAt);
+            viewScale = giantNow ? Mathf.Max(2f, giantScale) : 1f;
+            if (giantNow)
+            {
+                // A headset can scale its rig; a plain camera can't be made "bigger", it just goes up.
+                stand = giantStand;
+                HideHands();
+                Vector3 toStart = lookAt - stand;
+                toStart.y = 0f;
+                yaw = toStart.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toStart).eulerAngles.y : 0f;
+                pitch = 25f;
+            }
+            else
+            {
+                visuals.SetActive(true);
+                stand = standPoint.position;
+                Vector3 toTable = map.position - stand;
+                toTable.y = 0f;
+                yaw = toTable.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(toTable).eulerAngles.y : 0f;
+                pitch = 28f;
+            }
             godTime = 0f;
             snapLatch = false;
             pollTimer = 0f;
@@ -228,8 +290,45 @@ namespace CommodoreCircuit.Race
             skipAction.Enable();
 
             Active = true;
+            ViewScale = viewScale;
             BuildHint();
             ApplyView();
+            return true;
+        }
+
+        // Hands and controllers would be as big as the giant: switch them off while it lasts.
+        private void HideHands()
+        {
+            if (scooter == null) return;
+            foreach (Transform anchor in new[] { scooter.LeftHandAnchor, scooter.RightHandAnchor })
+            {
+                if (anchor == null) continue;
+                foreach (var r in anchor.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!r.enabled) continue;
+                    r.enabled = false;
+                    hiddenHands.Add(r);
+                }
+            }
+        }
+
+        // Where the giant stands: in the middle of the course, on the ground, facing the start line.
+        private bool PrepareGiant(out Vector3 position, out Vector3 lookAt)
+        {
+            position = lookAt = Vector3.zero;
+            var track = RaceTrack.Instance;
+            if (track == null || !track.IsReady) return false;
+
+            float lap = track.LapLength;
+            Vector3 first = track.PositionAt(0f);
+            courseBounds = new Bounds(first, Vector3.zero);
+            const int samples = 80;
+            for (int i = 1; i < samples; i++)
+                courseBounds.Encapsulate(track.PositionAt(lap * i / samples));
+
+            groundY = courseBounds.min.y;
+            position = new Vector3(courseBounds.center.x, groundY, courseBounds.center.z);
+            lookAt = track.StartPosition;
             return true;
         }
 
@@ -244,7 +343,7 @@ namespace CommodoreCircuit.Race
         private void UpdateGod()
         {
             var me = RaceProgress.Local;
-            if (me == null || !me.Finished || !StillRacing())
+            if (me == null || (!forced && (!me.Finished || !StillRacing())))
             {
                 StartCoroutine(Leave());
                 return;
@@ -259,7 +358,7 @@ namespace CommodoreCircuit.Race
 
             // Solo bots keep racing until they finish; don't wait for one that's stuck.
             var session = RaceSession.Current;
-            if (session != null && !session.IsNetworked && godTime > soloWatchSeconds)
+            if (!forced && session != null && !session.IsNetworked && godTime > soloWatchSeconds)
             {
                 StartCoroutine(Leave());
                 return;
@@ -289,11 +388,17 @@ namespace CommodoreCircuit.Race
             skipAction.Disable();
 
             // Hand everything back in the order that keeps the third-person camera's saved pose correct.
-            if (rig) { rig.localPosition = savedLocalPosition; rig.localRotation = savedLocalRotation; }
+            if (rig) { rig.localPosition = savedLocalPosition; rig.localRotation = savedLocalRotation; rig.localScale = savedLocalScale; }
+            foreach (var r in hiddenHands) if (r) r.enabled = true;
+            hiddenHands.Clear();
+            ViewScale = 1f;
+            viewScale = 1f;
+            giantNow = false;
             if (scooter && scooterWasEnabled) scooter.enabled = true;
             Active = false;
             ThirdPersonView.Suspended = false;
             HoldResults = false;
+            forced = false;
             state = State.Idle;
 
             yield return null;
@@ -345,13 +450,21 @@ namespace CommodoreCircuit.Race
             if (move.sqrMagnitude > 1f) move.Normalize();
             float heading = headset ? cam.transform.eulerAngles.y : yaw;
             Vector3 direction = Quaternion.Euler(0f, heading, 0f) * new Vector3(move.x, 0f, move.y);
-            stand += direction * (walkSpeed * dt);
+            stand += direction * ((giantNow ? viewScale * giantWalkSpeed : walkSpeed) * dt);
             stand = Clamp(stand);
         }
 
         // Stay on the platform and out of the table (both measured in the visuals' space).
         private Vector3 Clamp(Vector3 world)
         {
+            if (giantNow)
+            {
+                float roam = giantRoam;
+                world.x = Mathf.Clamp(world.x, courseBounds.min.x - roam, courseBounds.max.x + roam);
+                world.z = Mathf.Clamp(world.z, courseBounds.min.z - roam, courseBounds.max.z + roam);
+                world.y = groundY;
+                return world;
+            }
             Transform space = visuals.transform;
             Vector3 p = space.InverseTransformPoint(world);
             p.x = Mathf.Clamp(p.x, -deckHalfSize.x + 0.3f, deckHalfSize.x - 0.3f);
@@ -371,11 +484,24 @@ namespace CommodoreCircuit.Race
 
         private void ApplyView()
         {
-            float floorY = visuals.transform.position.y;
+            float k = viewScale;
+            float floorY = giantNow ? groundY : visuals.transform.position.y;
             if (rig == cam.transform)
             {
-                // No headset: the camera itself.
-                cam.transform.SetPositionAndRotation(new Vector3(stand.x, floorY + eyeHeight, stand.z), Quaternion.Euler(pitch, yaw, 0f));
+                // No headset: the camera itself (a giant just floats up high).
+                cam.transform.SetPositionAndRotation(new Vector3(stand.x, floorY + eyeHeight * k, stand.z), Quaternion.Euler(pitch, yaw, 0f));
+                return;
+            }
+
+            if (giantNow)
+            {
+                // Scaling the head-and-hands rig makes the whole world look small (and the hands huge). The headset's own
+                // movement is scaled up with it, so cancel the sideways part: leaning shouldn't fling you across the course.
+                Vector3 local = cam.transform.parent == rig ? cam.transform.localPosition : rig.InverseTransformPoint(cam.transform.position);
+                Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+                Vector3 sideways = turn * new Vector3(local.x, 0f, local.z) * k;
+                rig.localScale = Vector3.one * k;
+                rig.SetPositionAndRotation(new Vector3(stand.x - sideways.x, floorY + (eyeHeight - local.y) * k, stand.z - sideways.z), turn);
                 return;
             }
 
@@ -398,6 +524,7 @@ namespace CommodoreCircuit.Race
 
             foreach (var s in standings)
             {
+                if (giantNow) { PollGiantTag(s); continue; }
                 string key = (s.IsBot ? "B:" : s.IsLocal ? "L:" : "P:") + s.DisplayName;
                 Mini mini = minis.Find(m => m.Key == key);
                 if (mini == null)
@@ -440,6 +567,36 @@ namespace CommodoreCircuit.Race
                 DestroyMini(minis[i]);
                 minis.RemoveAt(i);
             }
+        }
+
+        // Giant mode: the real racers are right there, so each just gets a coloured beacon and a name tag floating over it.
+        private void PollGiantTag(RaceStanding s)
+        {
+            string key = (s.IsBot ? "B:" : s.IsLocal ? "L:" : "P:") + s.DisplayName;
+            Mini mini = minis.Find(m => m.Key == key);
+            if (mini == null)
+            {
+                mini = new Mini { Key = key };
+                var beacon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                Destroy(beacon.GetComponent<Collider>());
+                beacon.name = "Racer Beacon " + s.DisplayName;
+                beacon.transform.SetParent(transform, false);
+                var renderer = beacon.GetComponent<MeshRenderer>();
+                var material = new Material(CharacterModel.Shared()) { name = "Racer Beacon" };
+                material.SetColor("_Tint", s.Color);
+                material.SetFloat("_Ambient", 0.9f);
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mini.Root = beacon.transform;
+                mini.Label = MakeLabel();
+                mini.Label.transform.SetParent(transform, false);
+                minis.Add(mini);
+            }
+            mini.Seen = true;
+            mini.Target = s.WorldPosition;
+            if (!mini.HasPosition) { mini.Position = mini.Target; mini.HasPosition = true; }
+            mini.Label.text = RaceFormat.Ordinal(s.Position) + "  " + s.DisplayName + (s.Finished ? "  FIN" : "");
+            mini.Label.color = s.Color;
         }
 
         // Which character and scooter skin a standing wears.
@@ -502,6 +659,24 @@ namespace CommodoreCircuit.Race
         {
             if (cam == null) return;
             float follow = 1f - Mathf.Exp(-12f * dt);
+            if (giantNow)
+            {
+                float k = viewScale;
+                foreach (var m in minis)
+                {
+                    if (!m.HasPosition) continue;
+                    m.Position = Vector3.Lerp(m.Position, m.Target, follow);
+                    m.Root.position = m.Position + Vector3.up * 3.2f;
+                    m.Root.localScale = Vector3.one * (0.9f * k * 0.1f);
+                    Vector3 tagPosition = m.Position + Vector3.up * (3.2f + 0.2f * k);
+                    m.Label.transform.position = tagPosition;
+                    m.Label.transform.localScale = Vector3.one * (k * 1.5f);
+                    Vector3 toward = tagPosition - cam.transform.position;
+                    if (toward.sqrMagnitude > 1e-6f) m.Label.transform.rotation = Quaternion.LookRotation(toward, Vector3.up);
+                }
+                return;
+            }
+
             float scale = RacerWorldScale;
             foreach (var m in minis)
             {
@@ -534,7 +709,7 @@ namespace CommodoreCircuit.Race
         private void BuildHint()
         {
             var go = new GameObject("Overlook Hint");
-            go.transform.SetParent(visuals.transform, false);
+            go.transform.SetParent(transform, false);
             hint = go.AddComponent<TextMeshPro>();
             hint.fontSize = 1.5f;
             hint.alignment = TextAlignmentOptions.Center;
@@ -543,12 +718,13 @@ namespace CommodoreCircuit.Race
             hint.outlineColor = new Color32(0, 0, 0, 255);
             hint.rectTransform.sizeDelta = new Vector2(7f, 3f);
             bool headset = UnityEngine.XR.XRSettings.isDeviceActive;
-            hint.text = "<size=130%><b>YOU FINISHED!</b></size>\nWatch the rest of the race from up here.\n" +
+            hint.text = "<size=130%><b>" + (forced ? "GOD VIEW (test key: K leaves)" : "YOU FINISHED!") + "</b></size>\n" + (giantNow ? "You're a giant now. Watch the race below.\n" : "Watch the rest of the race from up here.\n") +
                         (headset ? "Left stick: walk   Right stick: turn   Y or B: skip"
                                  : "W A S D: walk   Q / E or right mouse: turn   Space: skip");
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            go.transform.position = stand + forward * 1.4f + Vector3.up * (visuals.transform.position.y - stand.y + 1.5f);
+            go.transform.localScale = Vector3.one * viewScale;
+            go.transform.position = stand + forward * (1.4f * viewScale) + Vector3.up * (1.5f * viewScale);
             go.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
         }
 
