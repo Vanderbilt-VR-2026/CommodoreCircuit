@@ -105,7 +105,8 @@ namespace CommodoreCircuit.Race.UI
                 finishBanner.alpha = Mathf.Clamp01((bannerSeconds - age) / 0.3f);
             }
 
-            bool boardOn = age >= bannerSeconds - 0.15f;
+            // While you watch the rest of the race from the victory overlook, the board waits until you're back.
+            bool boardOn = age >= bannerSeconds - 0.15f && !VictoryOverlook.HoldResults;
             RaceUi.Show(board, this, boardOn);
             if (!boardOn) return;
             board.alpha = Mathf.Clamp01((age - bannerSeconds + 0.15f) / boardFadeSeconds);
