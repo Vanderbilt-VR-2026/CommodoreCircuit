@@ -30,6 +30,10 @@ namespace CommodoreCircuit.Race
         [Networked] public float BestLap { get; set; }
         /// <summary>This player's race scene is loaded and their scooter is on its grid slot.</summary>
         [Networked] public NetworkBool Ready { get; set; }
+        /// <summary>Which campus-life outfit this player picked in the lobby (CharacterSelection).</summary>
+        [Networked] public int CharacterIndex { get; set; }
+        /// <summary>Which scooter paint job this player picked in the lobby (ScooterSkins).</summary>
+        [Networked] public int SkinIndex { get; set; }
 
         public PlayerRef Player => Object ? Object.StateAuthority : PlayerRef.None;
         public bool IsLive => Object && Object.IsValid;
@@ -54,6 +58,9 @@ namespace CommodoreCircuit.Race
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority) return;
+
+            CharacterIndex = CommodoreCircuit.Characters.CharacterSelection.Index;
+            SkinIndex = CommodoreCircuit.Scooter.ScooterSkins.Index;
 
             var me = RaceProgress.Local;
             bool onTrack = me != null && RaceTrack.Instance != null && RaceTrack.Instance.IsReady;
@@ -166,8 +173,8 @@ namespace CommodoreCircuit.Race
             {
                 // In third-person view the camera floats behind the scooter, so show the rider
                 // sitting on it instead of wherever the camera happens to be.
-                if (me.Scooter && me.Scooter.ThirdPersonControls)
-                    head.SetPositionAndRotation(scooter.TransformPoint(0f, me.Scooter.RiderEyeHeight, 0f), scooter.rotation);
+                if (VictoryOverlook.Active || (me.Scooter && me.Scooter.ThirdPersonControls))
+                    head.SetPositionAndRotation(scooter.TransformPoint(0f, me.Scooter ? me.Scooter.RiderEyeHeight : 1.2f, 0f), scooter.rotation);
                 else
                     head.SetPositionAndRotation(eyes.transform.position, eyes.transform.rotation);
             }

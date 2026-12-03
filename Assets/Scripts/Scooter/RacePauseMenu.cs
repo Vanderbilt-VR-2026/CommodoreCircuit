@@ -223,7 +223,8 @@ public class RacePauseMenu : MonoBehaviour
         sharedMenu = false;
         ThirdPersonView.Frozen = false;
         ComfortVignette.Preview = false;
-        if (scooter) scooter.enabled = true;
+        // On the victory overlook the scooter stays parked; it is switched back on when you drop back down.
+        if (scooter && !CommodoreCircuit.Race.VictoryOverlook.Active) scooter.enabled = true;
         if (pausedClock && RaceProgress.Local) RaceProgress.Local.SetPaused(false);
         pausedClock = false;
     }
