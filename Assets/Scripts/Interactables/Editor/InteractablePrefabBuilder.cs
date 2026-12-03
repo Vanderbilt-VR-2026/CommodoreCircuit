@@ -44,9 +44,13 @@ namespace CommodoreCircuit.Interactables.EditorTools
             made += Make("LostFreshman", overwrite, mat, (root, model) => Freshman(root, model));
             made += Make("SpeedCookie", overwrite, mat, (root, model) => Cookie(root, model));
             made += Make("MealSwipe", overwrite, mat, (root, model) => MealSwipe(root, model));
+            AssetDatabase.SaveAssets();   // the item catalog below links to the prefabs above
+            made += ItemPrefabBuilder.Build(overwrite, trailMat);
+            made += TrackFeatureBuilder.Build(overwrite);   // dash pads, sprinklers, golf cart
 
             // Freshly built prefabs have no sounds; put them back.
             InteractableSoundSetup.Apply();
+            InteractableSizes.Apply();   // and their sizes
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
@@ -64,6 +68,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             path.speed = 6f;
             path.endBehavior = PathMover.EndBehavior.PingPong;
             path.cooldown = 2.5f;
+            path.style = PathMover.RunStyle.Erratic;   // random dashes, stops and fake-outs
 
             var col = mover.AddComponent<CapsuleCollider>();
             col.center = new Vector3(0, 0.38f, 0);
@@ -88,6 +93,7 @@ namespace CommodoreCircuit.Interactables.EditorTools
             path.endBehavior = PathMover.EndBehavior.ResetToStart;
             path.cooldown = 2f;
             path.roller = FindDeep(model.transform, "Roller");
+            path.style = PathMover.RunStyle.DropAndBounce;   // drops in, bounces, speed varies by lap
             path.rollRadius = 0.467f;
 
             var col = mover.AddComponent<CapsuleCollider>();

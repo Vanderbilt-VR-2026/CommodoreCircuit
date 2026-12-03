@@ -44,8 +44,19 @@ namespace CommodoreCircuit.EditorTools
         private const float FloorY = 0.095f;
         private const float WornY = 0.1f;
 
+        // Inside Rand's last hallway the walls you see are hallwayHalfWidth out, much wider than the
+        // shortcut's own walls (wallOffset), and the left one has a dark tile strip you'd cut the
+        // left turn along. So there the invisible walls move out to just inside what you see:
+        // the fountain and freezer door on the left, the lockers on the right.
+        private const float HallwayLeftReach = 4.9f, HallwayRightReach = 4.75f;
+        // ...then narrow back to wallOffset over this many metres before the doors, into the opening.
+        private const float DoorTaper = 3f;
+        // BarrierPath walls are this thick, centred on their line (BarrierPath.thickness).
+        private const float WallHalfThickness = 0.4f;
+
         [Serializable] private class Meta { public float floorHalfWidth, wallOffset, tunnelHalfWidth, tunnelHeight, wornHalfWidth; }
-        [Serializable] private class Data { public Meta meta; public string[] buildings; public float[] centerline; }
+        [Serializable] private class Interior { public float hallwayStart, randDoor; }
+        [Serializable] private class Data { public Meta meta; public Interior interior; public string[] buildings; public float[] centerline; }
         [Serializable] private class TrackData { public float[] centerline, barrierLeft, barrierRight; }
 
         [MenuItem("CommodoreCircuit/Build Rand Shortcut")]
@@ -82,18 +93,7 @@ namespace CommodoreCircuit.EditorTools
             Part(root, "Floor", Ribbon("ShortcutFloor", center, left, Fill(n, m.floorHalfWidth), FloorY), floor, true);
             Part(root, "Worn Strip", Ribbon("ShortcutWorn", center, left, WornWidths(center, m.wornHalfWidth), WornY), worn, false);
 
-            // Side walls, only where the shortcut is outside the lap's barriers.
-            Vector3[] lapCenter = ToPoints(lap.centerline);
-            Vector3[] lapLeft = LeftVectors(lapCenter, true);
-            GameObject walls = new GameObject("Walls");
-            walls.transform.SetParent(root.transform, false);
-            foreach (float side in new[] { 1f, -1f })
-            {
-                var line = new List<Vector3>();
-                for (int i = 0; i < n; i++) line.Add(center[i] + left[i] * m.wallOffset * side);
-                foreach (List<Vector3> run in Runs(line, p => !InsideLapBarriers(p, lapCenter, lapLeft, lap), false))
-                    MakeWall(walls, side > 0 ? "Wall Left" : "Wall Right", run);
-            }
+            BuildWalls(root, data, lap);
 
             // Openings in the lap's left barrier (the shortcut leaves and rejoins on that side).
             int openings = OpenLapBarrier(center, m.wallOffset);
@@ -215,6 +215,101 @@ namespace CommodoreCircuit.EditorTools
         }
 
         // ---- Walls ----
+
+        /// <summary>
+        /// Rebuilds only the shortcut's invisible side walls and the hallway ground under them,
+        /// leaving the floor, interior, tunnels and lap barrier openings alone.
+        /// </summary>
+        [MenuItem("CommodoreCircuit/Rebuild Rand Shortcut Walls")]
+        private static void RebuildWalls()
+        {
+            var json = AssetDatabase.LoadAssetAtPath<TextAsset>(DataPath);
+            var trackJson = AssetDatabase.LoadAssetAtPath<TextAsset>(TrackDataPath);
+            GameObject root = GameObject.Find(RootName);
+            if (json == null || trackJson == null || root == null)
+            {
+                EditorUtility.DisplayDialog("Rand shortcut", $"Needs {DataPath}, {TrackDataPath} and a \"{RootName}\" object in the open scene.", "OK");
+                return;
+            }
+            foreach (string child in new[] { "Walls", "Hallway Ground" })
+            {
+                Transform old = root.transform.Find(child);
+                if (old != null) Undo.DestroyObjectImmediate(old.gameObject);
+            }
+            EnsureFolder(MeshDir);
+            BuildWalls(root, JsonUtility.FromJson<Data>(json.text), JsonUtility.FromJson<TrackData>(trackJson.text));
+            EditorSceneManager.MarkSceneDirty(root.scene);
+            AssetDatabase.SaveAssets();
+            EditorUtility.DisplayDialog("Rand shortcut", "Side walls rebuilt.\n\nSave the scene (Cmd+S).", "OK");
+        }
+
+        // Side walls, only where the shortcut is outside the lap's barriers, plus invisible ground
+        // wherever they stand wider than the shortcut's floor, so the scooter always has ground under it.
+        private static void BuildWalls(GameObject root, Data data, TrackData lap)
+        {
+            Vector3[] center = ToPoints(data.centerline);
+            Vector3[] left = LeftVectors(center, false);
+            int n = center.Length;
+            Meta m = data.meta;
+
+            float[] leftOffset = new float[n], rightOffset = new float[n];
+            WallOffsets(center, m, data.interior, leftOffset, rightOffset);
+
+            Vector3[] lapCenter = ToPoints(lap.centerline);
+            Vector3[] lapLeft = LeftVectors(lapCenter, true);
+            GameObject walls = new GameObject("Walls");
+            Undo.RegisterCreatedObjectUndo(walls, "Build Rand Shortcut Walls");
+            walls.transform.SetParent(root.transform, false);
+            foreach (float side in new[] { 1f, -1f })
+            {
+                var line = new List<Vector3>();
+                for (int i = 0; i < n; i++) line.Add(center[i] + left[i] * (side > 0 ? leftOffset[i] : -rightOffset[i]));
+                foreach (List<Vector3> run in Runs(line, p => !InsideLapBarriers(p, lapCenter, lapLeft, lap), false))
+                    MakeWall(walls, side > 0 ? "Wall Left" : "Wall Right", run);
+            }
+
+            // Ground for the widened stretch: the visible floor there is the interior's, which has no collider.
+            int first = -1, last = -1;
+            for (int i = 0; i < n; i++)
+            {
+                if (Mathf.Max(leftOffset[i], rightOffset[i]) - WallHalfThickness <= m.floorHalfWidth) continue;
+                if (first < 0) first = Mathf.Max(0, i - 1);
+                last = Mathf.Min(n - 1, i + 1);
+            }
+            if (first < 0) return;
+            int count = last - first + 1;
+            var c = new Vector3[count];
+            var l = new Vector3[count];
+            var half = new float[count];
+            for (int k = 0; k < count; k++)
+            {
+                c[k] = center[first + k];
+                l[k] = left[first + k];
+                half[k] = Mathf.Max(m.floorHalfWidth, leftOffset[first + k], rightOffset[first + k]);
+            }
+            AssetDatabase.DeleteAsset(MeshDir + "/ShortcutHallwayGround.asset");
+            var ground = new GameObject("Hallway Ground");
+            Undo.RegisterCreatedObjectUndo(ground, "Build Rand Shortcut Walls");
+            ground.transform.SetParent(root.transform, false);
+            ground.AddComponent<MeshCollider>().sharedMesh = Ribbon("ShortcutHallwayGround", c, l, half, FloorY);
+        }
+
+        // How far out each wall's line sits at each centerline point. wallOffset everywhere except
+        // Rand's hallway (see HallwayLeftReach), where it follows what you can see.
+        private static void WallOffsets(Vector3[] center, Meta m, Interior iv, float[] leftOffset, float[] rightOffset)
+        {
+            bool hallway = iv != null && iv.randDoor > iv.hallwayStart && iv.hallwayStart > 0f;
+            float along = 0f;
+            for (int i = 0; i < center.Length; i++)
+            {
+                if (i > 0) along += Vector3.Distance(center[i - 1], center[i]);
+                float wide = 0f;
+                if (hallway && along >= iv.hallwayStart && along <= iv.randDoor)
+                    wide = Mathf.Clamp01((iv.randDoor - along) / DoorTaper);
+                leftOffset[i] = Mathf.Lerp(m.wallOffset, HallwayLeftReach + WallHalfThickness, wide);
+                rightOffset[i] = Mathf.Lerp(m.wallOffset, HallwayRightReach + WallHalfThickness, wide);
+            }
+        }
 
         private static void MakeWall(GameObject parent, string name, List<Vector3> points)
         {

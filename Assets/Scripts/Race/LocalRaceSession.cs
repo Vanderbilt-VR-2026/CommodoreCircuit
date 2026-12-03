@@ -133,6 +133,7 @@ namespace CommodoreCircuit.Race
                 BestLap = me.BestLapTime,
                 CompletedLaps = me.CompletedLaps,
                 Distance = me.RaceDistance,
+                WorldPosition = me.transform.position,
             });
             foreach (var bot in botRacers)
             {
@@ -141,11 +142,13 @@ namespace CommodoreCircuit.Race
                 {
                     DisplayName = bot.DisplayName,
                     Color = bot.Color,
+                    IsBot = true,
                     Finished = bot.Finished,
                     FinishTime = bot.FinishTime,
                     BestLap = bot.BestLapTime,
                     CompletedLaps = bot.CompletedLaps,
                     Distance = bot.RaceDistance,
+                    WorldPosition = bot.transform.position,
                 });
             }
             RaceSession.Rank(into);
