@@ -102,6 +102,12 @@ namespace CommodoreCircuit.EditorTools
             int size = Resolution * Supersample;
             var hidden = new List<GameObject>();
             bool fog = RenderSettings.fog;
+            // Studio lighting for the photo (see CleanLighting); put back in finally.
+            var lightmapped = new List<(Renderer r, int index)>();
+            var probed = new List<(Renderer r, LightProbeUsage usage)>();
+            var ambientMode = RenderSettings.ambientMode;
+            Color ambient = RenderSettings.ambientLight;
+            GameObject sun = null;
             var camGo = new GameObject("Minimap Bake Camera") { hideFlags = HideFlags.HideAndDontSave };
             var rt = new RenderTexture(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             try
@@ -111,6 +117,7 @@ namespace CommodoreCircuit.EditorTools
                 foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
                     if (c.isRootCanvas) Hide(c.gameObject, hidden);
                 RenderSettings.fog = false;
+                sun = CleanLighting(lightmapped, probed);
 
                 // High enough to clear every roof, looking straight down, track +z up the picture.
                 float top = 0f;
@@ -157,11 +164,48 @@ namespace CommodoreCircuit.EditorTools
             finally
             {
                 RenderSettings.fog = fog;
+                foreach (var (r, index) in lightmapped) if (r) r.lightmapIndex = index;
+                foreach (var (r, usage) in probed) if (r) r.lightProbeUsage = usage;
+                RenderSettings.ambientMode = ambientMode;
+                RenderSettings.ambientLight = ambient;
+                if (sun) Object.DestroyImmediate(sun);
                 foreach (var go in hidden) if (go) go.SetActive(true);
                 Object.DestroyImmediate(camGo);
                 rt.Release();
                 Object.DestroyImmediate(rt);
             }
+        }
+
+        // The baked lightmaps across a whole campus are low resolution: from straight above their
+        // shadows read as dark, blocky squares on the grass and smears on big roofs. The map doesn't
+        // need them, so for the photo the lightmaps are switched off and the scene is lit by a clean
+        // temporary sun (no shadows) and an even fill instead. Restored straight after.
+        private static GameObject CleanLighting(List<(Renderer, int)> lightmapped, List<(Renderer, LightProbeUsage)> probed)
+        {
+            foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                // Probe-lit objects (EBI) would get their baked light on top of the photo sun: same look for all.
+                if (r.lightProbeUsage != LightProbeUsage.Off)
+                {
+                    probed.Add((r, r.lightProbeUsage));
+                    r.lightProbeUsage = LightProbeUsage.Off;
+                }
+                if (r.lightmapIndex < 0 || r.lightmapIndex >= 0xFFFE) continue;
+                lightmapped.Add((r, r.lightmapIndex));
+                r.lightmapIndex = -1;
+            }
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.62f, 0.62f, 0.66f);
+
+            var sun = new GameObject("Minimap Bake Sun") { hideFlags = HideFlags.HideAndDontSave };
+            var light = sun.AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.lightmapBakeType = LightmapBakeType.Realtime;
+            light.color = new Color(1f, 0.97f, 0.9f);
+            light.intensity = 1.05f;
+            light.shadows = LightShadows.None;   // shadows from far above come out patchy; the ink lines give the shapes
+            sun.transform.rotation = Quaternion.Euler(60f, -35f, 0f);
+            return sun;
         }
 
         private static void Hide(GameObject go, List<GameObject> hidden)

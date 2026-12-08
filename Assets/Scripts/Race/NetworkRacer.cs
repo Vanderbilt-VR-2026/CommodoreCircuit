@@ -34,11 +34,17 @@ namespace CommodoreCircuit.Race
         [Networked] public int CharacterIndex { get; set; }
         /// <summary>Which scooter paint job this player picked in the lobby (ScooterSkins).</summary>
         [Networked] public int SkinIndex { get; set; }
+        /// <summary>Seconds of Commodore Card shield this player has left (0 = no shield). Drives their bubble on other screens.</summary>
+        [Networked] public float ShieldLeft { get; set; }
+        /// <summary>How many hits this player's shields have blocked, so other screens can play the burst.</summary>
+        [Networked] public int ShieldBlocks { get; set; }
 
         public PlayerRef Player => Object ? Object.StateAuthority : PlayerRef.None;
         public bool IsLive => Object && Object.IsValid;
 
         private bool placedOnGrid;
+        private RacerEffects watchedEffects;
+        private int blockedHits;
 
         public override void Spawned()
         {
@@ -53,7 +59,11 @@ namespace CommodoreCircuit.Race
 
         public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);
 
-        private void OnDestroy() => All.Remove(this);
+        private void OnDestroy()
+        {
+            All.Remove(this);
+            if (watchedEffects) watchedEffects.onShieldBlocked.RemoveListener(OnShieldBlocked);
+        }
 
         public override void FixedUpdateNetwork()
         {
@@ -67,6 +77,7 @@ namespace CommodoreCircuit.Race
             if (onTrack && !placedOnGrid) PlaceOnGrid(me);
             Ready = onTrack && placedOnGrid;
             if (me != null) FollowRider(me);
+            ShareShield(me);
             if (me == null || Finished) return;   // once finished the result is final
 
             Distance = me.RaceDistance;
@@ -161,6 +172,22 @@ namespace CommodoreCircuit.Race
             var effects = me && me.Scooter ? me.Scooter.GetComponent<IRacerEffects>() : null;
             effects?.ApplyHazard(new HazardHit { slowDuration = slowDuration, slowMultiplier = slowMultiplier });
         }
+
+        // Our shield, for everyone else's copy of our bubble (RemoteRacerVisual).
+        private void ShareShield(RaceProgress me)
+        {
+            var effects = me && me.Scooter ? me.Scooter.GetComponent<RacerEffects>() : null;
+            if (effects != watchedEffects)
+            {
+                if (watchedEffects) watchedEffects.onShieldBlocked.RemoveListener(OnShieldBlocked);
+                watchedEffects = effects;
+                if (effects) effects.onShieldBlocked.AddListener(OnShieldBlocked);
+            }
+            ShieldLeft = effects ? effects.ShieldTimeLeft : 0f;
+            ShieldBlocks = blockedHits;
+        }
+
+        private void OnShieldBlocked() => blockedHits++;
 
         // Copy our scooter and headset onto this object; the NetworkTransforms do the rest.
         private void FollowRider(RaceProgress me)
