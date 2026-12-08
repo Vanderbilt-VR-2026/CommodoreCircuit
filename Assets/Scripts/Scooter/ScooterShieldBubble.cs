@@ -12,6 +12,12 @@ namespace CommodoreCircuit.Scooter
     ///   - When it blocks a hazard it flashes white and bursts outward, then it's gone.
     ///
     /// It wraps the whole scooter but stops below the rider's head, so it never fills the view.
+    /// The glow is strongest at the edges, which you only see from the side. In first person you
+    /// look straight down on top of your own bubble, where it would be almost invisible, so while
+    /// the camera is that close it fills in more, with stronger scan lines, and shows its inside too.
+    ///
+    /// Your own scooter and the bots read the shield from their RacerEffects. Other players'
+    /// scooters (RemoteRacerVisual) get a copy driven by <see cref="FollowNetwork"/> instead.
     /// Built by CommodoreCircuit > Add Shield Bubble to Selected Scooter.
     /// </summary>
     public class ScooterShieldBubble : MonoBehaviour
@@ -29,9 +35,26 @@ namespace CommodoreCircuit.Scooter
         [Tooltip("Start blinking this many seconds before the shield runs out.")]
         [SerializeField] private float warnSeconds = 2f;
 
+        [Header("First person (camera right above the bubble)")]
+        [Tooltip("Inner fill while the rider looks down on their own bubble (the material's is used otherwise).")]
+        [SerializeField, Range(0f, 1f)] private float closeFill = 0.2f;
+        [Tooltip("Scan line strength while the rider looks down on their own bubble.")]
+        [SerializeField, Range(0f, 1f)] private float closeLineStrength = 0.75f;
+        [Tooltip("The camera counts as close within this many bubble radii of the centre. First person is about 1.4, third person well over 2.")]
+        [SerializeField, Min(1f)] private float closeRadii = 2f;
+
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly int IntensityId = Shader.PropertyToID("_Intensity");
+        private static readonly int FillId = Shader.PropertyToID("_Fill");
+        private static readonly int LineStrengthId = Shader.PropertyToID("_LineStrength");
+        private static readonly int CullId = Shader.PropertyToID("_Cull");
         private RacerEffects effects;
+        private System.Func<float> networkTimeLeft;
+        private System.Func<int> networkBlocks;
+        private bool networkShielded;
+        private int networkBlockCount;
+        private Material sharedMaterial, insideMaterial;
+        private float baseFill, baseLineStrength;
         private MaterialPropertyBlock block;
         private Vector3 fullScale;
         private float shownSince = -1f;
@@ -43,7 +66,29 @@ namespace CommodoreCircuit.Scooter
             if (bubble == null) bubble = GetComponent<Renderer>();
             fullScale = bubble != null ? bubble.transform.localScale : Vector3.one;
             block = new MaterialPropertyBlock();
-            if (bubble != null) bubble.enabled = false;
+            if (bubble != null)
+            {
+                bubble.enabled = false;
+                sharedMaterial = bubble.sharedMaterial;
+                if (sharedMaterial != null)
+                {
+                    baseFill = sharedMaterial.HasProperty(FillId) ? sharedMaterial.GetFloat(FillId) : 0.06f;
+                    baseLineStrength = sharedMaterial.HasProperty(LineStrengthId) ? sharedMaterial.GetFloat(LineStrengthId) : 0.35f;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Drive this bubble from another player's networked shield instead of a local RacerEffects.
+        /// <paramref name="timeLeft"/> is the seconds of shield left (0 = none); <paramref name="blocks"/>
+        /// counts the hits their shield has blocked, so each new one plays the burst.
+        /// </summary>
+        public void FollowNetwork(System.Func<float> timeLeft, System.Func<int> blocks)
+        {
+            networkTimeLeft = timeLeft;
+            networkBlocks = blocks;
+            networkShielded = false;
+            networkBlockCount = blocks != null ? blocks() : 0;
         }
 
         // RacerEffects is added by ScooterController's Awake, so look for it once everything is awake.
@@ -57,6 +102,7 @@ namespace CommodoreCircuit.Scooter
 
         private void OnDestroy()
         {
+            if (insideMaterial != null) Destroy(insideMaterial);
             if (effects == null) return;
             effects.onShieldStart.RemoveListener(OnShieldStart);
             effects.onShieldBlocked.RemoveListener(OnShieldBlocked);
@@ -72,7 +118,29 @@ namespace CommodoreCircuit.Scooter
 
         private void LateUpdate()
         {
-            if (bubble == null || effects == null) return;
+            if (bubble == null) return;
+            bool shielded;
+            float timeLeft;
+            if (effects != null)
+            {
+                shielded = effects.IsShielded;
+                timeLeft = effects.ShieldTimeLeft;
+            }
+            else if (networkTimeLeft != null)
+            {
+                timeLeft = networkTimeLeft();
+                shielded = timeLeft > 0f;
+                if (shielded && !networkShielded) OnShieldStart();
+                networkShielded = shielded;
+                int blocks = networkBlocks != null ? networkBlocks() : 0;
+                if (blocks != networkBlockCount)
+                {
+                    networkBlockCount = blocks;
+                    OnShieldBlocked();
+                }
+            }
+            else return;
+
             float now = Time.time;
             float intensity;
             Color c = color;
@@ -85,13 +153,13 @@ namespace CommodoreCircuit.Scooter
                 intensity = 3f * (1f - t);
                 c = Color.Lerp(Color.white, color, t);
             }
-            else if (effects.IsShielded)
+            else if (shielded)
             {
                 // Pop in with a little overshoot, then a slow breathing pulse.
                 float t = shownSince >= 0f ? Mathf.Clamp01((now - shownSince) / popIn) : 1f;
                 scale = EaseOutBack(t);
                 intensity = 1f + 0.2f * Mathf.Sin(now * 5f);
-                if (effects.ShieldTimeLeft < warnSeconds && Mathf.Sin(now * 22f) < 0f) intensity *= 0.25f;
+                if (timeLeft < warnSeconds && Mathf.Sin(now * 22f) < 0f) intensity *= 0.25f;
             }
             else
             {
@@ -106,10 +174,41 @@ namespace CommodoreCircuit.Scooter
             if (!visible) return;
 
             bubble.transform.localScale = fullScale * scale;
+            bool close = CameraIsClose();
+            UseInsideMaterial(close);
             bubble.GetPropertyBlock(block);
             block.SetColor(ColorId, c);
             block.SetFloat(IntensityId, intensity);
+            block.SetFloat(FillId, close ? closeFill : baseFill);
+            block.SetFloat(LineStrengthId, close ? closeLineStrength : baseLineStrength);
             bubble.SetPropertyBlock(block);
+        }
+
+        // The rider's own eye sits just above their bubble; any other camera is metres away.
+        private bool CameraIsClose()
+        {
+            Camera cam = Camera.main;
+            if (cam == null || fullScale.sqrMagnitude < 1e-6f) return false;
+            Transform t = bubble.transform;
+            Vector3 local = t.parent != null ? t.parent.InverseTransformPoint(cam.transform.position) : cam.transform.position;
+            local -= t.localPosition;
+            // In bubble radii along each axis (the sphere mesh has radius 0.5 before scaling).
+            Vector3 n = new Vector3(local.x / (fullScale.x * 0.5f), local.y / (fullScale.y * 0.5f), local.z / (fullScale.z * 0.5f));
+            return n.sqrMagnitude < closeRadii * closeRadii;
+        }
+
+        // From close up (or with the eye inside the bubble on a short rider) the far side faces
+        // away from the camera, so draw both sides on a copy of the material for this bubble only.
+        private void UseInsideMaterial(bool on)
+        {
+            if (sharedMaterial == null || !sharedMaterial.HasProperty(CullId)) return;
+            if (on && insideMaterial == null)
+            {
+                insideMaterial = new Material(sharedMaterial) { name = sharedMaterial.name + " (Inside)" };
+                insideMaterial.SetFloat(CullId, (float)UnityEngine.Rendering.CullMode.Off);
+            }
+            Material want = on ? insideMaterial : sharedMaterial;
+            if (bubble.sharedMaterial != want) bubble.sharedMaterial = want;
         }
 
         private static float EaseOutBack(float t)

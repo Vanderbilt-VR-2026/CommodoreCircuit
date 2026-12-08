@@ -1,7 +1,7 @@
 // The Commodore Card shield around the scooter: see-through in the middle, glowing
 // at the edges (fresnel), with faint scan lines drifting upward. Additive, so it
 // only ever brightens what's behind it. Single-pass instanced stereo safe (Quest).
-// ScooterShieldBubble drives _Color and _Intensity per renderer.
+// ScooterShieldBubble drives _Color, _Intensity, _Fill and _LineStrength per renderer.
 Shader "CommodoreCircuit/ShieldBubble"
 {
     Properties
@@ -14,6 +14,9 @@ Shader "CommodoreCircuit/ShieldBubble"
         _LineDensity ("Scan Line Density", Float) = 14
         _LineSpeed ("Scan Line Speed", Float) = 0.6
         _LineStrength ("Scan Line Strength", Range(0, 1)) = 0.35
+        // Back by default. ScooterShieldBubble switches its own copy to Off when the rider's eye is
+        // close to (or inside) their own bubble, so the inside still shows.
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
 
     SubShader
@@ -22,7 +25,7 @@ Shader "CommodoreCircuit/ShieldBubble"
 
         Blend SrcAlpha One
         ZWrite Off
-        Cull Back
+        Cull [_Cull]
         Lighting Off
 
         Pass

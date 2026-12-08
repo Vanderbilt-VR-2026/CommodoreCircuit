@@ -36,6 +36,11 @@ namespace CommodoreCircuit.Audio
         private AudioSource source;
         private int trackIndex = -1;
         private float trackStartTime;
+        // Set once the current song has really been heard playing. Until then a stopped source means
+        // it's still loading, not that it finished.
+        private bool trackStarted, retried;
+        // A song that hasn't started after this long is skipped (missing or unreadable file).
+        private const float StartTimeout = 15f;
         private bool hasFocus = true;
         private float duckUntil = -1f;
         private bool duckedFinalLap;
@@ -70,11 +75,28 @@ namespace CommodoreCircuit.Audio
 
             if (trackIndex >= playlist.Length) return;
 
-            // A song that just started may still be buffering, and the headset menu
-            // pauses audio, so neither of those counts as the song having ended.
-            if (!hasFocus || Time.unscaledTime - trackStartTime < 0.5f) return;
-            if (!source.isPlaying)
+            // The headset menu pauses audio: that's not the song ending.
+            if (!hasFocus) return;
+            if (source.isPlaying)
+            {
+                trackStarted = true;
+                return;
+            }
+            // Streamed songs take a while to start on the Quest (much longer than in the editor), so a
+            // song only counts as over once it has actually played. One that never starts, or whose
+            // file failed to load, is skipped.
+            AudioClip clip = source.clip;
+            bool failed = clip && clip.loadState == AudioDataLoadState.Failed;
+            if (trackStarted || failed || Time.unscaledTime - trackStartTime > StartTimeout)
+            {
+                if (!trackStarted) Debug.LogWarning($"[Music] \"{(clip ? clip.name : "?")}\" didn't start; skipping it.", this);
                 PlayTrack(trackIndex + 1);
+            }
+            else if (!retried && clip && clip.loadState == AudioDataLoadState.Loaded && Time.unscaledTime - trackStartTime > 2f)
+            {
+                retried = true;
+                source.Play();   // loaded but still silent: the first Play() came too early, so start it once more
+            }
         }
 
         private void PlayTrack(int index)
@@ -94,8 +116,11 @@ namespace CommodoreCircuit.Audio
             }
 
             source.clip = playlist[index];
+            if (source.clip.loadState == AudioDataLoadState.Unloaded) source.clip.LoadAudioData();
             source.Play();
             trackStartTime = Time.unscaledTime;
+            trackStarted = false;
+            retried = false;
         }
 
         // The final lap starts once every lap but one is done. Dip once per race.

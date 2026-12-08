@@ -47,6 +47,23 @@ Players meet in a VR classroom, join a lobby with a code, and race scooters arou
 
 If the handlebar ends up in the wrong spot, click either thumbstick to move it back to your hands.
 
+### First Person and Third Person
+
+You can ride in **first person** (the default: you stand on the scooter and hold the handlebar) or in **third person** (a chase camera behind and above you, with your character riding the scooter). To switch, open the pause menu (left menu button ☰), go to the **View** row, and press left or right. On a keyboard, press **T**. The game remembers your choice the next time you play.
+
+The third-person camera stays still for small steering movements. It swings around only on real turns, then drifts back behind you once you straighten out. Other players always see you riding your scooter, whichever view you use.
+
+In third person you don't use the handlebar. You steer with the thumbsticks instead:
+
+| Input                     | Action (third person)                    |
+| ------------------------- | ---------------------------------------- |
+| Either thumbstick ← / →   | Steer                                    |
+| Left trigger              | Go                                       |
+| Right trigger             | Brake, then reverse                      |
+| Either grip, or A / X     | Drift while turning (let go for a boost) |
+
+Rider-height adjustment (right stick up and down) only works in first person.
+
 ### All Controls
 
 | Input                                  | Action                                                        |
@@ -59,8 +76,12 @@ If the handlebar ends up in the wrong spot, click either thumbstick to move it b
 | Click either thumbstick                | Recenter the handlebar to your hands                          |
 | Right stick up / down (while stopped)  | Raise or lower your rider height                              |
 | Left menu button (☰)                   | Pause menu (left stick to move, A or right trigger to choose) |
+| Pause menu → View                      | Switch between first person and third person                  |
 | Right controller + trigger             | Point at and press buttons on the lobby chalkboard            |
 | Keyboard W / S / A·D / Space / R / Esc | Editor testing: go / brake / steer / drift / recenter / pause |
+| Keyboard T / V                         | Editor testing: first / third person, comfort vignette level  |
+
+**Testing without a headset:** if no headset is found within a few seconds, the game switches to keyboard and mouse. On the track, first person puts the camera at the rider's eye height, as on a headset, and **T** switches to the same third-person chase camera.
 
 ---
 

@@ -118,19 +118,86 @@ namespace CommodoreCircuit.EditorTools
             Selection.activeGameObject = building;
             AssetDatabase.SaveAssets();
 
-            // Back on the minimap: bake it again where there is one.
-            bool baked = false;
-            if (Object.FindAnyObjectByType<Race.RaceTrack>() && Object.FindAnyObjectByType<Race.UI.RaceMinimap>(FindObjectsInactive.Include))
-                baked = EditorApplication.ExecuteMenuItem("CommodoreCircuit/Race/Bake Minimap Image");
+            LightFromProbes(building);
 
-            // The baked shadows were made for the old building shapes: bake them again.
+            // The baked shadows were made for the old building shapes: bake them again, and only then
+            // photograph the minimap (a photo taken mid-bake shows the old, smeared shadows).
+            bool hasMinimap = Object.FindAnyObjectByType<Race.RaceTrack>() && Object.FindAnyObjectByType<Race.UI.RaceMinimap>(FindObjectsInactive.Include);
             bool lighting = Lightmapping.lightingDataAsset != null && Lightmapping.BakeAsync();
+            bool baked = false;
+            if (lighting && hasMinimap) MinimapAfterBake();
+            else if (hasMinimap) baked = EditorApplication.ExecuteMenuItem("CommodoreCircuit/Race/Bake Minimap Image");
             EditorUtility.DisplayDialog("Merge EBI Tower",
                 $"\"{building.name}\" now includes the EBI tower{(wasHidden ? " and is switched back on" : "")}.\n{fit}" +
                 (undone + removed > 0 ? $"\nCleared up first: {undone} earlier merge(s) undone, {removed} loose tower object(s) removed." : "") +
                 (baked ? "\nThe minimap was baked again." : "") +
-                (lighting ? "\n\nThe lighting is baking now (progress bar at the bottom right). When it finishes, save the scene (Cmd+S)."
+                (lighting ? "\n\nThe lighting is baking now (progress bar at the bottom right)" + (hasMinimap ? "; the minimap is photographed again when it's done" : "") + ". When it finishes, save the scene (Cmd+S)."
                           : "\n\nSave the scene (Cmd+S)."), "OK");
+        }
+
+        // ------------------------------------------------------------------ lighting
+
+        /// <summary>
+        /// CommodoreCircuit > Environment > Fix EBI Roof Lighting: lights EBI from probes, bakes the
+        /// lighting and then the minimap. For when the roof looks blotchy without merging again.
+        /// </summary>
+        [MenuItem("CommodoreCircuit/Environment/Fix EBI Roof Lighting")]
+        private static void FixLighting()
+        {
+            GameObject building = FindInScene(DefaultBuilding);
+            if (!building) { EditorUtility.DisplayDialog("EBI lighting", $"No \"{DefaultBuilding}\" in the open scene.", "OK"); return; }
+            LightFromProbes(building);
+            EditorSceneManager.MarkSceneDirty(building.scene);
+            bool lighting = Lightmapping.BakeAsync();
+            if (lighting) MinimapAfterBake();
+            EditorUtility.DisplayDialog("EBI lighting",
+                "EBI is now lit by light probes above its roof (smooth, no blotches)." +
+                (lighting ? "\nThe lighting is baking (bottom right); the minimap is photographed again when it's done. Then save the scene (Cmd+S)." : "\nBake the lighting, then save."), "OK");
+        }
+
+        // EBI merged with its tower is thousands of small pieces (windows, quoins, sills), so in the
+        // lightmap its huge flat roof gets squeezed into a sliver: few shadow pixels for ~7,000 m2,
+        // which reads as blotches and smears from above. Lit by light probes instead, it gets smooth
+        // sunlight (still casting its baked shadow on the ground). The scene's only probes are inside
+        // Rand, so a small cluster goes in the open air just above EBI's roof, and EBI samples there.
+        private static void LightFromProbes(GameObject building)
+        {
+            var mr = building.GetComponent<MeshRenderer>();
+            if (!mr) return;
+            Bounds b = mr.bounds;
+            const string ProbeName = "EBI Light Probes";
+            Transform old = building.transform.Find(ProbeName);
+            if (old) Undo.DestroyObjectImmediate(old.gameObject);
+
+            // Over the middle of the roof, a few metres up: clear sky, away from the tower.
+            float roof = building.transform.position.y + 16f;
+            var anchor = new GameObject(ProbeName);
+            Undo.RegisterCreatedObjectUndo(anchor, "Light EBI From Probes");
+            anchor.transform.SetParent(building.transform, false);
+            anchor.transform.position = new Vector3(b.center.x, roof + 5f, b.center.z);
+            var group = anchor.AddComponent<LightProbeGroup>();
+            var probes = new List<Vector3>();
+            foreach (float x in new[] { -12f, 0f, 12f })
+                foreach (float z in new[] { -12f, 0f, 12f })
+                    foreach (float y in new[] { -3f, 4f })
+                        probes.Add(new Vector3(x, y, z));
+            group.probePositions = probes.ToArray();
+
+            Undo.RecordObject(mr, "Light EBI From Probes");
+            mr.receiveGI = ReceiveGI.LightProbes;
+            mr.lightProbeUsage = LightProbeUsage.BlendProbes;
+            mr.probeAnchor = anchor.transform;
+        }
+
+        // Photograph the minimap once the lighting bake that was just started has finished.
+        private static void MinimapAfterBake()
+        {
+            void Done()
+            {
+                Lightmapping.bakeCompleted -= Done;
+                EditorApplication.ExecuteMenuItem("CommodoreCircuit/Race/Bake Minimap Image");
+            }
+            Lightmapping.bakeCompleted += Done;
         }
 
         // ------------------------------------------------------------------ undoing earlier merges
