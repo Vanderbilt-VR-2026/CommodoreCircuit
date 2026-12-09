@@ -79,6 +79,9 @@ namespace CommodoreCircuit.EditorTools
                 done++;
             }
 
+            // The new meshes have no texture coordinates; give them (and their materials) textures again.
+            BuildingTexturer.Apply(buildings.gameObject.scene);
+
             EditorSceneManager.MarkSceneDirty(buildings.gameObject.scene);
             AssetDatabase.SaveAssets();
             string msg = $"Polished {done} buildings ({skipped} left as they were: imported models, Kirkland Hall" +

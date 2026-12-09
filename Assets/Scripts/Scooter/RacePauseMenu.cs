@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CommodoreCircuit.Audio;
 using CommodoreCircuit.Race;
+using CommodoreCircuit.Race.UI;
 using CommodoreCircuit.Scooter;
 using TMPro;
 using UnityEngine;
@@ -333,17 +334,22 @@ public class RacePauseMenu : MonoBehaviour
         rect.localScale = Vector3.one * 0.002f;
         panel.AddComponent<Image>().color = new Color(0.08f, 0.08f, 0.08f, 0.9f);
 
-        CreateText("Title", "PAUSED", 205f, 44f);
+        // Same fonts as the results board: Anton for the title (in gold), Poppins for everything else.
+        TMP_Text title = CreateText("Title", "PAUSED", 205f, 48f, ProjectFonts.Display);
+        title.color = HighlightColor;
+        title.characterSpacing = 4f;
         for (int i = 0; i < MaxOptions; i++)
-            optionTexts.Add(CreateText("Option " + (i + 1), "", 140f - i * 40f, 28f));
-        hintText = CreateText("Hint", "", -210f, 15f);
+            optionTexts.Add(CreateText("Option " + (i + 1), "", 140f - i * 40f, 26f, ProjectFonts.Body));
+        hintText = CreateText("Hint", "", -210f, 14f, ProjectFonts.Body);
+        hintText.color = new Color(1f, 1f, 1f, 0.7f);
     }
 
-    private TMP_Text CreateText(string name, string content, float y, float fontSize)
+    private TMP_Text CreateText(string name, string content, float y, float fontSize, TMP_FontAsset font)
     {
         var go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(panel.transform, false);
         var text = go.AddComponent<TextMeshProUGUI>();
+        ProjectFonts.Apply(text, font);
         text.text = content;
         text.fontSize = fontSize;
         text.alignment = TextAlignmentOptions.Center;

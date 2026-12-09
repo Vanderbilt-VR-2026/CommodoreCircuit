@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using CommodoreCircuit.Characters;
+using CommodoreCircuit.Race.UI;
 using CommodoreCircuit.Scooter;
 using TMPro;
 using UnityEngine;
@@ -121,7 +122,7 @@ namespace CommodoreCircuit.Race
         private readonly List<RaceStanding> standings = new List<RaceStanding>();
         private readonly Dictionary<int, Mesh> scooterMeshes = new Dictionary<int, Mesh>();
         private float pollTimer;
-        private TextMeshPro hint;
+        private TextMeshPro hint, hintBody;   // the sign's title, and the lines under it (a child of the title)
 
         private Renderer fadeQuad;
         private Material fadeMaterial;
@@ -646,6 +647,7 @@ namespace CommodoreCircuit.Race
             var go = new GameObject("Racer Tag");
             go.transform.SetParent(visuals.transform, false);
             var text = go.AddComponent<TextMeshPro>();
+            ProjectFonts.Apply(text, ProjectFonts.Body);    // racer names, as on the results board
             text.fontSize = 1.1f;
             text.fontStyle = FontStyles.Bold;
             text.alignment = TextAlignmentOptions.Center;
@@ -710,17 +712,35 @@ namespace CommodoreCircuit.Race
         {
             var go = new GameObject("Overlook Hint");
             go.transform.SetParent(transform, false);
+            // Title in Anton and gold, like the results board's FINAL STANDINGS; the lines under it in Poppins.
             hint = go.AddComponent<TextMeshPro>();
-            hint.fontSize = 1.5f;
+            ProjectFonts.Apply(hint, ProjectFonts.Display);
+            hint.fontSize = 2f;
+            hint.characterSpacing = 4f;
             hint.alignment = TextAlignmentOptions.Center;
-            hint.color = new Color(1f, 0.85f, 0.35f);
+            hint.color = new Color32(0xFF, 0xC7, 0x2C, 0xFF);
             hint.outlineWidth = 0.25f;
             hint.outlineColor = new Color32(0, 0, 0, 255);
-            hint.rectTransform.sizeDelta = new Vector2(7f, 3f);
+            // (3D text: font size 1 is about 0.1 m, so the title is ~0.3 m tall and the two lines under it ~0.4 m)
+            hint.rectTransform.sizeDelta = new Vector2(7f, 0.4f);
+            hint.rectTransform.localPosition = new Vector3(0f, 0.26f, 0f);
+            hint.text = forced ? "GOD VIEW (test key: K leaves)" : "YOU FINISHED!";
+
+            var bodyGo = new GameObject("Overlook Hint Lines");
+            bodyGo.transform.SetParent(go.transform, false);
+            hintBody = bodyGo.AddComponent<TextMeshPro>();
+            ProjectFonts.Apply(hintBody, ProjectFonts.Body);
+            hintBody.fontSize = 1.3f;
+            hintBody.alignment = TextAlignmentOptions.Center;
+            hintBody.color = Color.white;
+            hintBody.outlineWidth = 0.25f;
+            hintBody.outlineColor = new Color32(0, 0, 0, 255);
+            hintBody.rectTransform.sizeDelta = new Vector2(7f, 0.6f);
+            hintBody.rectTransform.localPosition = new Vector3(0f, -0.38f, 0f);   // relative to the title, so 0.12 m below the sign's centre
             bool headset = UnityEngine.XR.XRSettings.isDeviceActive;
-            hint.text = "<size=130%><b>" + (forced ? "GOD VIEW (test key: K leaves)" : "YOU FINISHED!") + "</b></size>\n" + (giantNow ? "You're a giant now. Watch the race below.\n" : "Watch the rest of the race from up here.\n") +
-                        (headset ? "Left stick: walk   Right stick: turn   Y or B: skip"
-                                 : "W A S D: walk   Q / E or right mouse: turn   Space: skip");
+            hintBody.text = (giantNow ? "You're a giant now. Watch the race below.\n" : "Watch the rest of the race from up here.\n") +
+                            (headset ? "Left stick: walk   Right stick: turn   Y or B: skip"
+                                     : "W A S D: walk   Q / E or right mouse: turn   Space: skip");
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             go.transform.localScale = Vector3.one * viewScale;
@@ -733,7 +753,8 @@ namespace CommodoreCircuit.Race
             if (!hint) return;
             float alpha = Mathf.Clamp01((14f - godTime) / 3f);
             hint.alpha = alpha;
-            if (alpha <= 0f) { Destroy(hint.gameObject); hint = null; }
+            if (hintBody) hintBody.alpha = alpha;
+            if (alpha <= 0f) { Destroy(hint.gameObject); hint = null; hintBody = null; }
         }
 
         // ------------------------------------------------------------------ fade to black
