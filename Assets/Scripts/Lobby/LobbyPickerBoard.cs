@@ -23,8 +23,8 @@ namespace CommodoreCircuit.Characters
         private const string RootName = "Picker Board";
         private const float PixelsToMetres = 0.002f;   // 1 canvas unit = 2 mm
 
-        private static readonly Color Ink = new Color(0.1f, 0.12f, 0.22f);
-        private static readonly Color Gold = new Color32(0xCF, 0xAE, 0x70, 0xFF);
+        internal static readonly Color Ink = new Color(0.1f, 0.12f, 0.22f);
+        internal static readonly Color Gold = new Color32(0xCF, 0xAE, 0x70, 0xFF);
 
         // One half of the board: a title, a picture, arrows, a name and a tagline.
         private class Panel
@@ -284,7 +284,7 @@ namespace CommodoreCircuit.Characters
 
         // ------------------------------------------------------------------ UI helpers
 
-        private static TMP_FontAsset FindChalkFont()
+        internal static TMP_FontAsset FindChalkFont()
         {
             // The lobby chalkboard already uses it, so it's loaded.
             foreach (var f in Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
@@ -292,7 +292,7 @@ namespace CommodoreCircuit.Characters
             return null;
         }
 
-        private static TMP_Text Label(string name, Transform parent, string text, Vector2 position, Vector2 size, float fontSize, TMP_FontAsset font, float spacing = 0f)
+        internal static TMP_Text Label(string name, Transform parent, string text, Vector2 position, Vector2 size, float fontSize, TMP_FontAsset font, float spacing = 0f)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
             go.transform.SetParent(parent, false);
@@ -316,14 +316,15 @@ namespace CommodoreCircuit.Characters
             return t;
         }
 
-        private static void ArrowButton(string name, Transform parent, string glyph, Vector2 position, UnityEngine.Events.UnityAction onClick)
+        internal static void ArrowButton(string name, Transform parent, string glyph, Vector2 position, UnityEngine.Events.UnityAction onClick,
+            Vector2? size = null, float glyphSize = 110f)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
             var rect = (RectTransform)go.transform;
             rect.SetParent(parent, false);
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = position;
-            rect.sizeDelta = new Vector2(90f, 150f);
+            rect.sizeDelta = size ?? new Vector2(90f, 150f);
 
             var image = go.AddComponent<Image>();
             image.color = Color.white;   // the button's colour block below sets the actual colour
@@ -341,7 +342,7 @@ namespace CommodoreCircuit.Characters
             button.onClick.AddListener(onClick);
 
             // Default TMP font here: the chalk font may not carry < and >.
-            var label = Label("Label", rect, glyph, Vector2.zero, rect.sizeDelta, 110f, null);
+            var label = Label("Label", rect, glyph, Vector2.zero, rect.sizeDelta, glyphSize, null);
             label.color = Color.white;
             label.fontStyle = FontStyles.Bold;
         }

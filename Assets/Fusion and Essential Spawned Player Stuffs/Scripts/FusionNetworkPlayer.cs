@@ -33,8 +33,22 @@ public class FusionNetworkPlayer : NetworkBehaviour
     [Networked, OnChangedRender(nameof(ApplySkin))]
     public int SkinIndex { get; set; }
 
+    // How tall and heavy the owner made themselves on the lobby whiteboard, as whole percentages (100 = normal;
+    // 0 = not sent yet). Lobby only: it changes how other people see this avatar, never the race.
+    [Networked, OnChangedRender(nameof(ApplyBody))]
+    public int BodyHeightPercent { get; set; }
+
+    [Networked, OnChangedRender(nameof(ApplyBody))]
+    public int BodyWeightPercent { get; set; }
+
     private CharacterModel character;
     private LobbyScooterBuddy scooter;
+
+    private void ApplyBody()
+    {
+        if (character)
+            character.SetBody(BodySettings.HeightFromPercent(BodyHeightPercent), BodySettings.WeightFromPercent(BodyWeightPercent));
+    }
 
     private void ApplySkin()
     {
@@ -53,7 +67,9 @@ public class FusionNetworkPlayer : NetworkBehaviour
         HideBodyRenderers(head);
         HideBodyRenderers(Neck.transform);
         character = CharacterModel.CreateStanding(transform, CharacterIndex, head, GroundContact.transform);
+        character.SetHands(leftHand, rightHand);   // the arms reach for the owner's hands
         character.AddMarker(ColorForPlayer(Object.StateAuthority));
+        ApplyBody();
         scooter = LobbyScooterBuddy.Create(transform, head, GroundContact.transform, SkinIndex);
     }
 
@@ -102,6 +118,8 @@ public class FusionNetworkPlayer : NetworkBehaviour
             PlayerColor = ColorForPlayer(Object.StateAuthority);
             CharacterIndex = CharacterSelection.Index;
             SkinIndex = ScooterSkins.Index;
+            BodyHeightPercent = BodySettings.ToPercent(BodySettings.Height);
+            BodyWeightPercent = BodySettings.ToPercent(BodySettings.Weight);
             // These paths refer to the local scene's XR rig, so only our own avatar should use them.
             headRig = GameObject.Find("XR Origin (XR Rig)/Camera Offset/Main Camera").transform;
             leftHandRig = GameObject.Find("XR Origin (XR Rig)/Camera Offset/Left Controller").transform;
@@ -142,6 +160,8 @@ public class FusionNetworkPlayer : NetworkBehaviour
         {
             if (CharacterIndex != CharacterSelection.Index) CharacterIndex = CharacterSelection.Index;
             if (SkinIndex != ScooterSkins.Index) SkinIndex = ScooterSkins.Index;
+            if (BodyHeightPercent != BodySettings.ToPercent(BodySettings.Height)) BodyHeightPercent = BodySettings.ToPercent(BodySettings.Height);
+            if (BodyWeightPercent != BodySettings.ToPercent(BodySettings.Weight)) BodyWeightPercent = BodySettings.ToPercent(BodySettings.Weight);
             MapPoseToRig(head, headRig);
             MapPoseToRig(leftHand, leftHandRig);
             MapPoseToRig(rightHand, rightHandRig);

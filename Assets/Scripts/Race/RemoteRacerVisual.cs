@@ -48,6 +48,9 @@ namespace CommodoreCircuit.Race
             // The outfit arrives over the network; swap if this player changed it.
             if (character && racer && racer.IsLive && racer.CharacterIndex != character.Index)
                 character.Apply(racer.CharacterIndex);
+            // And how tall / heavy they made themselves.
+            if (character && racer && racer.IsLive)
+                character.SetBody(BodySettings.HeightFromPercent(racer.BodyHeightPercent), BodySettings.WeightFromPercent(racer.BodyWeightPercent));
             // Same for the scooter's paint job.
             if (scooterModel && racer && racer.IsLive && racer.SkinIndex != skin) DressScooter(racer.SkinIndex);
         }

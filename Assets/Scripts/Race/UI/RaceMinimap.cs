@@ -18,8 +18,8 @@ namespace CommodoreCircuit.Race.UI
     /// North-up, in the track's own space. Dots come from the session's standings, so solo bots,
     /// other players and network bots all show up.
     ///
-    /// A little life on top, all cheap UI moves: the card pops in, a gold light runs laps of the
-    /// track, item boxes pulse (and vanish while broken), and your dot ripples.
+    /// A little life on top, all cheap UI moves: the card pops in and your dot ripples.
+    /// (The old running gold light and item-box diamonds were removed: power-ups don't show on the map.)
     /// </summary>
     public class RaceMinimap : MonoBehaviour
     {
@@ -203,8 +203,11 @@ namespace CommodoreCircuit.Race.UI
                 markerLayer.SetAsLastSibling();
                 ripple = NewImage("Ripple", fxLayer, RingSprite(), localRingColor);
             }
-            BuildComet();
-            BuildBoxes(track);
+            // No running gold light and no item-box diamonds: the minimap shows only the racers.
+            foreach (var c in comet) if (c) Destroy(c.gameObject);
+            comet.Clear();
+            foreach (var b in boxes) if (b.Rect) Destroy(b.Rect.gameObject);
+            boxes.Clear();
         }
 
         private void BuildComet()
