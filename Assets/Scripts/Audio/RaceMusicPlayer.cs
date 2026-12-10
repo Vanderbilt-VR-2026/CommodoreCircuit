@@ -1,19 +1,23 @@
 using CommodoreCircuit.Race;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace CommodoreCircuit.Audio
 {
     /// <summary>
-    /// Plays a playlist in order: when one song ends the next starts, and after
+    /// Plays a playlist: when one song ends the next starts, and after
     /// the last one it stays quiet, or starts over with Loop Playlist (the lobby
-    /// uses that). Music is local, so each player hears it on their own headset
-    /// and nothing goes over the network.
+    /// uses that). Each race shuffles the order. Music is local, so each player
+    /// hears their own order on their own headset and nothing goes over the network.
+    ///
+    /// While racing, Y on the left controller (N on a keyboard) skips to the next song.
     ///
     /// In a race the music dips when the final lap starts, so the final-lap
     /// sting (RaceTimerHud's Final Lap Clip) can be heard over it.
     ///
-    /// Set the song files to Load Type = Streaming so only the song that is
-    /// playing takes up memory.
+    /// Set the song files to Load Type = Compressed In Memory, with Preload Audio Data
+    /// and Load In Background on. Streaming them was unreliable on the Quest.
+    /// Lines starting [Music] in the headset log say what it's doing.
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
     public class RaceMusicPlayer : MonoBehaviour
@@ -44,8 +48,22 @@ namespace CommodoreCircuit.Audio
         private bool hasFocus = true;
         private float duckUntil = -1f;
         private bool duckedFinalLap;
+        private float playedTo;
+        private InputAction nextSongAction;
+        // The song the last race opened with, so the next one opens with something else.
+        private static AudioClip lastOpener;
 
         public AudioClip CurrentTrack => trackIndex >= 0 && trackIndex < playlist.Length ? playlist[trackIndex] : null;
+
+        /// <summary>For a player made in code: this one song, starting now, over and over.</summary>
+        public void PlayOnLoop(AudioClip clip, float level)
+        {
+            playlist = new[] { clip };
+            volume = level;
+            if (source) source.volume = level;
+            waitForGo = false;
+            loopPlaylist = true;
+        }
 
         private void Awake()
         {
@@ -55,6 +73,42 @@ namespace CommodoreCircuit.Audio
             source.spatialBlend = 0f;
             source.volume = volume;
             GameAudio.Route(source, GameAudio.Channel.Music);
+
+            nextSongAction = new InputAction("NextSong", InputActionType.Button);
+            nextSongAction.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");   // Y
+            nextSongAction.AddBinding("<Keyboard>/n");
+        }
+
+        private void OnDestroy() => nextSongAction?.Dispose();
+
+        private void OnEnable()
+        {
+            AudioSettings.OnAudioConfigurationChanged += OnAudioChanged;
+            nextSongAction.Enable();
+        }
+
+        private void OnDisable()
+        {
+            AudioSettings.OnAudioConfigurationChanged -= OnAudioChanged;
+            nextSongAction.Disable();
+        }
+
+        // Only mid-race: after you finish, Y skips the victory view instead. The lobby has one song.
+        private bool WantsNextSong()
+        {
+            if (!waitForGo || !nextSongAction.WasPressedThisFrame() || RacePauseMenu.IsOpen) return false;
+            var me = RaceProgress.Local;
+            return me != null && !me.Finished;
+        }
+
+        // When the headset switches audio devices (headphones, microphone), Unity stops every
+        // source. Pick the song back up where it was instead of treating it as finished.
+        private void OnAudioChanged(bool deviceChanged)
+        {
+            if (!trackStarted || !source.clip) return;
+            Debug.Log($"[Music] audio device changed; resuming \"{source.clip.name}\".", this);
+            source.Play();
+            source.time = Mathf.Clamp(playedTo, 0f, Mathf.Max(0f, source.clip.length - 0.1f));
         }
 
         private void Update()
@@ -66,10 +120,20 @@ namespace CommodoreCircuit.Audio
             {
                 if (waitForGo)
                 {
+                    // The practice ride has no music; it's saved for real races.
                     var session = RaceSession.Current;
-                    if (session == null || session.Phase < RacePhase.Racing) return;
+                    if (PracticeMode.Active || session == null || session.Phase < RacePhase.Racing) return;
                 }
+                if (waitForGo) Shuffle();
                 PlayTrack(0);
+                return;
+            }
+
+            if (WantsNextSong())
+            {
+                // Round to the first again after the last, or if the playlist already ran out.
+                PlayTrack((trackIndex + 1) % playlist.Length);
+                RaceHaptics.Pulse(0.3f, 0.08f);
                 return;
             }
 
@@ -79,10 +143,12 @@ namespace CommodoreCircuit.Audio
             if (!hasFocus) return;
             if (source.isPlaying)
             {
+                if (!trackStarted) Debug.Log($"[Music] playing \"{source.clip.name}\" at volume {GameAudio.GetVolume(GameAudio.Channel.Music):P0}.", this);
                 trackStarted = true;
+                playedTo = source.time;
                 return;
             }
-            // Streamed songs take a while to start on the Quest (much longer than in the editor), so a
+            // Songs can take a while to load on the Quest (much longer than in the editor), so a
             // song only counts as over once it has actually played. One that never starts, or whose
             // file failed to load, is skipped.
             AudioClip clip = source.clip;
@@ -97,6 +163,25 @@ namespace CommodoreCircuit.Audio
                 retried = true;
                 source.Play();   // loaded but still silent: the first Play() came too early, so start it once more
             }
+        }
+
+        // A new random order of a copy of the playlist. Its own generator, so it differs between
+        // players even if something else has seeded Unity's.
+        private void Shuffle()
+        {
+            var random = new System.Random(System.Guid.NewGuid().GetHashCode());
+            playlist = (AudioClip[])playlist.Clone();
+            for (int i = playlist.Length - 1; i > 0; i--)
+            {
+                int j = random.Next(i + 1);
+                (playlist[i], playlist[j]) = (playlist[j], playlist[i]);
+            }
+            if (playlist.Length > 1 && playlist[0] == lastOpener)
+            {
+                int j = 1 + random.Next(playlist.Length - 1);
+                (playlist[0], playlist[j]) = (playlist[j], playlist[0]);
+            }
+            lastOpener = playlist[0];
         }
 
         private void PlayTrack(int index)

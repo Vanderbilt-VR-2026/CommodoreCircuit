@@ -15,10 +15,17 @@ namespace CommodoreCircuit.Characters
     /// It also puts the headset back into floor-level tracking. The scooter switches to seated "device" tracking for
     /// the race, and without this the lobby would keep that setting afterwards: heads then sit at the wrong height,
     /// which showed up as lobby avatars suddenly shrinking or growing.
+    ///
+    /// And it keeps you on the floor: the rig's CharacterController would otherwise step or slide up onto the
+    /// chairs and desks.
     /// </summary>
     public class LobbyBodyScale : MonoBehaviour
     {
         private XROrigin origin;
+        private CharacterController walker;
+        private float spawnY, floorY;
+        // Higher than this above the floor means you've climbed onto something.
+        private const float MaxRise = 0.03f;
         private float lastHeight = -1f;
         private float nextTrackingCheck;
         private float trackingChecksUntil;
@@ -43,6 +50,7 @@ namespace CommodoreCircuit.Characters
         private void Start()
         {
             origin = FindAnyObjectByType<XROrigin>();
+            if (origin) spawnY = floorY = origin.transform.position.y;
             trackingChecksUntil = Time.unscaledTime + 12f;
         }
 
@@ -66,6 +74,23 @@ namespace CommodoreCircuit.Characters
             if (Mathf.Approximately(height, lastHeight)) return;
             lastHeight = height;
             origin.transform.localScale = Vector3.one * height;
+        }
+
+        private void LateUpdate()
+        {
+            if (!origin) return;
+            if (!walker) walker = origin.GetComponent<CharacterController>();
+            if (walker && walker.stepOffset > 0f) walker.stepOffset = 0f;
+
+            Vector3 position = origin.transform.position;
+            // The lobby floor is flat, so the lowest we've stood is the floor (ignoring a fall through it).
+            if (position.y < floorY && position.y > spawnY - 0.5f) floorY = position.y;
+            if (position.y <= floorY + MaxRise) return;
+
+            bool wasEnabled = walker && walker.enabled;
+            if (wasEnabled) walker.enabled = false;   // otherwise it overrides the move
+            origin.transform.position = new Vector3(position.x, floorY, position.z);
+            if (wasEnabled) walker.enabled = true;
         }
 
         private void EnsureFloorTracking()

@@ -62,8 +62,8 @@ namespace CommodoreCircuit.Scooter
         [SerializeField] private bool setUpRiderOnStart = true;
         [Tooltip("Height of the player's eyes above the scooter's origin, in meters.")]
         [SerializeField] private float riderEyeHeight = 1.7f;
-        [Tooltip("With the scooter stopped, hold the right thumbstick down to lower yourself on the scooter and up to raise yourself. The height is remembered between launches.")]
-        [SerializeField] private bool allowRiderHeightAdjust = true;
+        // Off: every rider sits at the same eye height (see LockRiderHeight).
+        private static readonly bool allowRiderHeightAdjust = false;
         [Tooltip("How fast the rider moves while the thumbstick is held, in meters per second.")]
         [SerializeField] private float riderHeightAdjustSpeed = 0.3f;
         [SerializeField] private float riderHeightMin = 0.8f;
@@ -237,6 +237,8 @@ namespace CommodoreCircuit.Scooter
         public Transform RiderRig => riderRig;
         public Transform LeftHandAnchor => leftHandAnchor;
         public Transform RightHandAnchor => rightHandAnchor;
+        /// <summary>Where the real handlebar is on the scooter, wherever the player's hands are.</summary>
+        public Vector3 BarsMountLocal => hasBarsRest ? barsRestLocal : handlebarCenterLocal;
         /// <summary>Height of the rider's eyes above the scooter's origin, in metres.</summary>
         public float RiderEyeHeight => riderEyeHeight;
         /// <summary>Raised once the VR rider is set up (rig placed, controller models added, bars placed).</summary>
@@ -613,7 +615,10 @@ namespace CommodoreCircuit.Scooter
                 driftInput = 0f;
             }
 
-            smoothedSteer = Mathf.MoveTowards(smoothedSteer, steerInput, steerSmoothSpeed * steeringResponse * Time.fixedDeltaTime);
+            // Lighter riders are nimbler, heavier ones slower to steer and speed up. Top speed is the same.
+            float agility = 1f / Mathf.Sqrt(CommodoreCircuit.Characters.BodySettings.Weight);
+
+            smoothedSteer = Mathf.MoveTowards(smoothedSteer, steerInput, steerSmoothSpeed * steeringResponse * agility * Time.fixedDeltaTime);
 
             // Speed is kept here, not read back off the rigidbody. Reading it
             // back mixed the drift slide into the speed and made the drift
@@ -659,7 +664,7 @@ namespace CommodoreCircuit.Scooter
 
             float rate = IsDrifting ? driftTurnRate * Mathf.Sqrt(steeringSensitivity) : turnRate * steeringSensitivity;
             float speedFactor = Mathf.Clamp01(Mathf.Abs(signedSpeed) / 4f);
-            headingYaw += turnSteer * rate * speedFactor * Time.fixedDeltaTime;
+            headingYaw += turnSteer * rate * agility * speedFactor * Time.fixedDeltaTime;
 
             Vector3 nose = Quaternion.Euler(0f, headingYaw, 0f) * Vector3.forward;
 
@@ -673,7 +678,7 @@ namespace CommodoreCircuit.Scooter
             if (accelInput > 0.01f)
             {
                 targetSpeed = maxSpeed * accelInput;
-                speedChange = acceleration;
+                speedChange = acceleration * agility;
                 if (wallPenaltyTimer > 0f)
                     speedChange *= wallAccelerationMultiplier;
             }
@@ -1175,6 +1180,22 @@ namespace CommodoreCircuit.Scooter
             riderRig.localPosition = rigPosition;
             riderHeightDirty = true;
         }
+
+        // In first person the eyes are always Rider Eye Height above the scooter, whether the
+        // player is tall, short, sitting or standing. The whole rig (head and hands) moves, so the
+        // hands stay where they are relative to the head.
+        private void LockRiderHeight()
+        {
+            if (riderRig == null || ThirdPersonControls || ThirdPersonView.Enabled ||
+                CommodoreCircuit.Race.VictoryOverlook.Active) return;
+            Camera head = Camera.main;
+            if (head == null || !head.transform.IsChildOf(riderRig)) return;
+
+            float error = riderEyeHeight - transform.InverseTransformPoint(head.transform.position).y;
+            riderRig.position += transform.TransformVector(0f, error, 0f);
+        }
+
+        private void LateUpdate() => LockRiderHeight();
 
         private void SaveRiderHeight()
         {

@@ -17,7 +17,9 @@ namespace CommodoreCircuit.Race.UI
     /// tall or short. In third-person view, or with no headset, it is hidden and the plain on-screen
     /// panel (<see cref="RaceTimerHud"/>) is used instead; <see cref="Showing"/> tells that panel to step aside.
     ///
-    /// Builds itself on every scooter when the scene loads. Everything is UI, so it adds no meshes to the
+    /// Currently switched off (<see cref="UseHandlebarDisplay"/>): the time sits under the minimap instead.
+    ///
+    /// When on, it builds itself on every scooter when the scene loads. Everything is UI, so it adds no meshes to the
     /// scooter (other players' copies of your scooter don't get a display).
     /// </summary>
     [DefaultExecutionOrder(1000)]
@@ -25,6 +27,9 @@ namespace CommodoreCircuit.Race.UI
     {
         /// <summary>True while the on-scooter display is up, so the on-screen panel hides.</summary>
         public static bool Showing { get; private set; }
+
+        /// <summary>Set to true to bring back the display on the handlebar.</summary>
+        public static readonly bool UseHandlebarDisplay = false;
 
         private const float Px = 0.0005f;                                   // 1 canvas unit = 0.5 mm
         private static readonly Vector3 AboveBars = new Vector3(0f, 0.075f, -0.03f);
@@ -53,6 +58,7 @@ namespace CommodoreCircuit.Race.UI
 
         private static void TryBuild()
         {
+            if (!UseHandlebarDisplay) return;
             foreach (var scooter in FindObjectsByType<ScooterController>(FindObjectsSortMode.None))
             {
                 if (scooter.GetComponentInChildren<ScooterDashboard>(true)) continue;

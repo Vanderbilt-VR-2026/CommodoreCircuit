@@ -11,7 +11,7 @@ namespace CommodoreCircuit.Characters
     /// - / + buttons for height and weight and a RESET button. The result is saved by <see cref="BodySettings"/>,
     /// sent to the other players by FusionNetworkPlayer, and scales your own view of the lobby (LobbyBodyScale).
     ///
-    /// Lobby only: none of this is used in the race.
+    /// In the race your size shows on your rider, and weight also changes handling and bumps.
     ///
     /// It builds itself when the Lobby scene loads, like the picker board on the back wall.
     /// </summary>
@@ -75,7 +75,7 @@ namespace CommodoreCircuit.Characters
             canvasGo.AddComponent<TrackedDeviceGraphicRaycaster>();
 
             LobbyPickerBoard.Label("Title", rect, "YOUR BODY", new Vector2(0f, pxH / 2f - 48f), new Vector2(900f, 70f), 44f, chalk, 3f);
-            LobbyPickerBoard.Label("Note", rect, "Changes how you look in the lobby. Racing looks the same for everyone.",
+            LobbyPickerBoard.Label("Note", rect, "Heavier: you shove others harder, but steer and speed up slower.",
                 new Vector2(0f, -pxH / 2f + 34f), new Vector2(1500f, 40f), 26f, chalk, 0f);
 
             BuildPicture(rect, new Vector2(-620f, -10f));

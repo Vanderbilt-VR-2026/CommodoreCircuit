@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using CommodoreCircuit.Audio;
+using CommodoreCircuit.Characters;
 using CommodoreCircuit.Interactables;
 using CommodoreCircuit.Scooter;
 using UnityEngine;
@@ -21,9 +22,8 @@ namespace CommodoreCircuit.Race
     /// check from its own point of view (the other player's headset, or the master for bots), so
     /// both react without any RPCs.
     ///
-    /// <see cref="mass"/> is a placeholder for later character/scooter stats. Racers on this client
-    /// use each other's mass; other players count as <see cref="defaultOtherMass"/> until stats
-    /// are networked.
+    /// A player's mass follows the weight they picked on the lobby's body board (see <see cref="Mass"/>);
+    /// other players' weight arrives through their NetworkRacer. Bots have normal weight.
     /// </summary>
     public class RacerBumper : MonoBehaviour
     {
@@ -36,7 +36,7 @@ namespace CommodoreCircuit.Race
         [Header("Bump")]
         [Tooltip("Our weight. Heavier racers get pushed less and push others more.")]
         public float mass = 1f;
-        [Tooltip("Weight assumed for other players until per-player stats are networked.")]
+        [Tooltip("Weight of another player at normal (100%) body weight.")]
         public float defaultOtherMass = 1f;
         [Tooltip("Bounciness. 0 = racers just stop pushing into each other, 1 = full bounce.")]
         [Range(0f, 1f)] public float bounciness = 0.4f;
@@ -53,6 +53,9 @@ namespace CommodoreCircuit.Race
         [Range(0f, 1f)] public float volume = 0.7f;
         [Tooltip("Impact speed (m/s) for the strongest controller buzz.")]
         public float hardHitSpeed = 8f;
+
+        /// <summary>Our weight including the player's chosen body weight.</summary>
+        public float Mass => scooter ? mass * BodySettings.Weight : mass;
 
         /// <summary>Raised on each bump with the closing speed in m/s.</summary>
         public event System.Action<float> Bumped;
@@ -102,13 +105,13 @@ namespace CommodoreCircuit.Race
             {
                 if (!racer || racer.transform == transform) continue;
                 var theirs = racer.GetComponent<RacerBumper>();
-                Check(racer.transform, theirs ? theirs.mass : defaultOtherMass, dt);
+                Check(racer.transform, theirs ? theirs.Mass : defaultOtherMass, dt);
             }
             // Other players' racers (not ours, and not lobby avatars).
             foreach (NetworkRacer racer in NetworkRacer.All)
             {
                 if (!racer || !racer.IsLive || racer.HasStateAuthority || racer.GetComponent<FusionNetworkPlayer>()) continue;
-                Check(racer.transform, defaultOtherMass, dt);
+                Check(racer.transform, defaultOtherMass * BodySettings.WeightFromPercent(racer.BodyWeightPercent), dt);
             }
 
             // Forget racers that left, so a returning one doesn't read as a huge jump.
@@ -151,14 +154,14 @@ namespace CommodoreCircuit.Race
             if (normal.sqrMagnitude < 0.5f) normal = Vector3.Cross(Vector3.up, forward);
 
             // Our share of the bounce: the lighter racer moves more.
-            float share = otherMass / Mathf.Max(0.01f, mass + otherMass);
+            float share = otherMass / Mathf.Max(0.01f, Mass + otherMass);
             Vector3 change = normal * (overlap * separationStrength * share * 2f);
 
             float closing = -Vector3.Dot(Flat(velocity - other.velocity), normal);
             if (closing > 0.2f && Time.time >= other.nextBump)
             {
                 other.nextBump = Time.time + bumpCooldown;
-                change += normal * ((1f + bounciness) * closing * share + minimumPush);
+                change += normal * ((1f + bounciness) * closing * share + minimumPush * share * 2f);
                 Feedback(closing);
             }
 

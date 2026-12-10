@@ -143,7 +143,10 @@ namespace CommodoreCircuit.Race
             NetworkRacer source = racer;
             copy.GetComponent<ScooterShieldBubble>().FollowNetwork(
                 () => source && source.IsLive ? source.ShieldLeft : 0f,
-                () => source && source.IsLive ? source.ShieldBlocks : 0);
+                () => source && source.IsLive ? source.ShieldBlocks : 0,
+                () => source && source.IsLive
+                    ? new Vector2(BodySettings.HeightFromPercent(source.BodyHeightPercent), BodySettings.WeightFromPercent(source.BodyWeightPercent))
+                    : Vector2.one);
         }
 
         // The chosen character, riding on the scooter, with a gem in the player's colour above the head

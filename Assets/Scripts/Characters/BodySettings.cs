@@ -6,9 +6,9 @@ namespace CommodoreCircuit.Characters
     /// <summary>
     /// How tall and how heavy the player's lobby avatar is (picked on the left-wall whiteboard).
     ///
-    /// This is a LOBBY thing only: it changes what other people see of you in the lobby and, because your own
-    /// headset rig is scaled to match, how big the lobby looks to you. It is never used in the race, so the
-    /// view and handling while racing are the same for everyone.
+    /// In the lobby it changes what other people see of you and, because your own headset rig is scaled to match,
+    /// how big the lobby looks to you. In the race your view stays the same, but others see your size, your
+    /// shield fits it, and weight changes handling (ScooterController) and bumps (RacerBumper).
     ///
     /// Values are fractions of the normal size (1 = normal) and are saved between runs. Other players get them
     /// as whole percentages (see FusionNetworkPlayer).

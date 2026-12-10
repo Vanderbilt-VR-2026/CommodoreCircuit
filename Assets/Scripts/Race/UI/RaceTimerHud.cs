@@ -7,14 +7,23 @@ using UnityEngine.UI;
 namespace CommodoreCircuit.Race.UI
 {
     /// <summary>
-    /// The dashboard plate (hud-empty-plate-frame art) that rides just above the handlebar:
-    ///   [position badge]  00:42.17
-    ///                     LAP 2/3      BEST 00:31.20
+    /// A small panel docked right under the minimap, as wide as it is:
+    ///   [position]  00:42.17
+    ///               LAP 2/3      BEST 00:31.20
     /// plus a big "LAP 2" / "FINAL LAP!" callout up in view when a lap is completed.
     /// The timer freezes on your finish time.
     /// </summary>
+    [DefaultExecutionOrder(1001)]   // after RiderViewAnchor has placed the minimap
     public class RaceTimerHud : MonoBehaviour
     {
+        private const float PanelWidth = 500f, PanelHeight = 118f;
+        private const float GapMetres = 0.008f;
+        // The minimap moves up this much to make room underneath.
+        private const float MinimapLift = 0.07f;
+
+        private RectTransform panelRect;
+        private RectTransform minimap;
+
         [SerializeField] private CanvasGroup group;
         [SerializeField] private TMP_Text timeText;
         [SerializeField] private TMP_Text lapText;
@@ -58,10 +67,33 @@ namespace CommodoreCircuit.Race.UI
             if (finalLapClip == null) finalLapClip = RaceTones.Get(0.1f, 659f, 880f, 988f, 1319f);
             RaceUi.Show(calloutGroup, this, false);
             ApplySimpleStyle();
-            // In the third-person view the panel sticks to the bottom of the screen rather than hanging in
-            // the world ahead of the scooter.
-            var anchor = GetComponent<RiderViewAnchor>();
-            if (anchor) anchor.pinToScreenInThirdPerson = true;
+        }
+
+        private void LateUpdate()
+        {
+            if (!minimap && !FindMinimap()) return;
+            if (!panelRect) return;
+
+            // As wide as the map, and just below its bottom edge, wherever the map is.
+            float mapScale = minimap.lossyScale.y;
+            float scale = minimap.rect.width * minimap.lossyScale.x / PanelWidth;
+            transform.localScale = Vector3.one * (scale / (transform.parent ? transform.parent.lossyScale.x : 1f));
+            transform.rotation = minimap.rotation;
+            Vector3 target = minimap.position -
+                             minimap.up * (minimap.rect.height * 0.5f * mapScale + GapMetres + PanelHeight * 0.5f * scale);
+            transform.position += target - panelRect.position;
+        }
+
+        private bool FindMinimap()
+        {
+            var map = FindAnyObjectByType<RaceMinimap>(FindObjectsInactive.Include);
+            if (!map) return false;   // no minimap: stay where the scene put us
+            minimap = (RectTransform)map.transform;
+            var mapAnchor = map.GetComponent<RiderViewAnchor>();
+            if (mapAnchor) mapAnchor.height += MinimapLift;
+            var ownAnchor = GetComponent<RiderViewAnchor>();
+            if (ownAnchor) ownAnchor.enabled = false;
+            return true;
         }
 
         // A plain look in place of the framed art plate and medal badges: white text in one font on a soft
@@ -82,7 +114,8 @@ namespace CommodoreCircuit.Race.UI
             var rect = (RectTransform)panel.transform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = new Vector2(20f, 0f);
-            rect.sizeDelta = new Vector2(500f, 118f);
+            rect.sizeDelta = new Vector2(PanelWidth, PanelHeight);
+            panelRect = rect;
             var image = panel.AddComponent<Image>();
             image.color = new Color(0.05f, 0.06f, 0.08f, 0.6f);
             image.raycastTarget = false;
@@ -104,7 +137,7 @@ namespace CommodoreCircuit.Race.UI
             var me = RaceProgress.Local;
             Subscribe(me);
 
-            // In first person the time and lap are on the scooter's handlebar instead.
+            // Hidden only if the handlebar display is switched on and showing instead.
             bool show = session != null && me != null && session.Phase != RacePhase.Waiting && !ScooterDashboard.Showing;
             RaceUi.Show(group, this, show);
             UpdateCallout();
