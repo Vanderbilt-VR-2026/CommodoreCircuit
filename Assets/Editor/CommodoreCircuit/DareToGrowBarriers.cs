@@ -37,7 +37,7 @@ namespace CommodoreCircuit.EditorTools
 
         private static readonly Stretch[] Stretches =
         {
-            new Stretch("Alumni Track/Barriers/Barrier Right", 67, 76, "west corner, outside"),
+            new Stretch("Alumni Track/Barriers/Barrier Right", 60, 76, "west corner, outside"),
             new Stretch("Alumni Track/Barriers/Barrier Right", 90, 98, "south corner, outside"),
         };
 
