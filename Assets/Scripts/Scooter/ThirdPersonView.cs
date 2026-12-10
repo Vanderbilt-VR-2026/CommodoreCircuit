@@ -85,6 +85,7 @@ namespace CommodoreCircuit.Scooter
         private bool applied;
         private ScooterController appliedScooter;
         private Transform appliedRig;
+        private bool appliedDesktop;   // keyboard testing: the camera itself is moved, DesktopModeFallback puts it back
         private Vector3 firstPersonLocal;
         private Quaternion firstPersonLocalRotation;
         private float cameraYaw, smoothedHeight, heightVelocity;
@@ -202,6 +203,9 @@ namespace CommodoreCircuit.Scooter
         {
             if (scooter.RiderRig != null) return scooter.RiderRig;
             if (UnityEngine.XR.XRSettings.isDeviceActive) return null;   // headset still being set up
+            // Wait until desktop mode has put the camera at the rider's eyes, so the chase camera
+            // isn't built from the editor's camera spot.
+            if (!DesktopModeFallback.IsDesktopMode) return null;
             var cam = Camera.main;
             return cam != null && cam.transform.IsChildOf(scooter.transform) ? cam.transform : null;
         }
@@ -211,8 +215,19 @@ namespace CommodoreCircuit.Scooter
             Release();
             appliedScooter = scooter;
             appliedRig = rig;
-            firstPersonLocal = rig.localPosition;
-            firstPersonLocalRotation = rig.localRotation;
+            appliedDesktop = scooter.RiderRig != rig;
+            if (appliedDesktop)
+            {
+                // Measure from the desktop first-person eye, so third person sits the same distance
+                // behind the rider as it does in the headset.
+                DesktopModeFallback.RiderEyePose(scooter, out firstPersonLocal, out _);
+                firstPersonLocalRotation = Quaternion.Euler(8f, 0f, 0f);   // first person looks down at the bars; the chase camera less so
+            }
+            else
+            {
+                firstPersonLocal = rig.localPosition;
+                firstPersonLocalRotation = rig.localRotation;
+            }
             cameraYaw = scooter.transform.eulerAngles.y;
             smoothedHeight = scooter.transform.position.y;
             heightVelocity = 0f;
@@ -230,7 +245,7 @@ namespace CommodoreCircuit.Scooter
             if (!applied) return;
             applied = false;
 
-            if (appliedRig != null)
+            if (appliedRig != null && !appliedDesktop)
             {
                 Vector3 p = firstPersonLocal;
                 // The rider height may have been set while this was off; the scooter owns that number.

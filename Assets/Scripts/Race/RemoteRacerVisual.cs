@@ -63,6 +63,7 @@ namespace CommodoreCircuit.Race
 
             Material sample = CopyScooterModel(source.transform);
             BuildRider(sample);
+            CopyShield(source.transform);
             // Bots have no network racer; they all patrol in the campus-security skin.
             DressScooter(GetComponent<BotRacer>() ? ScooterSkins.SecurityIndex : racer && racer.IsLive ? racer.SkinIndex : 0);
             return true;
@@ -118,6 +119,31 @@ namespace CommodoreCircuit.Race
                 if (t.name == ScooterSkins.DecorName) return true;   // rebuilt from the skin number instead
             }
             return false;
+        }
+
+        // Another player's Commodore Card bubble: a copy of ours, driven by their networked shield.
+        // Bots get theirs from BotRacerEffects (they have a real RacerEffects), so skip them here.
+        private void CopyShield(Transform scooter)
+        {
+            if (GetComponent<BotRacer>() || !racer) return;
+            var original = scooter.GetComponentInChildren<ScooterShieldBubble>(true);
+            if (!original) return;
+
+            // Same pose relative to the scooter, under an anchor matching the bubble's parent, so the
+            // bubble's own local transform (which it reads in Awake) stays exactly as on our scooter.
+            var anchor = new GameObject(original.name + " Anchor").transform;
+            anchor.SetParent(transform, false);
+            Matrix4x4 m = scooter.worldToLocalMatrix * original.transform.parent.localToWorldMatrix;
+            anchor.localPosition = m.GetColumn(3);
+            anchor.localRotation = m.rotation;
+            anchor.localScale = m.lossyScale;
+            var copy = Instantiate(original.gameObject, anchor, false);
+            copy.name = original.name;
+
+            NetworkRacer source = racer;
+            copy.GetComponent<ScooterShieldBubble>().FollowNetwork(
+                () => source && source.IsLive ? source.ShieldLeft : 0f,
+                () => source && source.IsLive ? source.ShieldBlocks : 0);
         }
 
         // The chosen character, riding on the scooter, with a gem in the player's colour above the head

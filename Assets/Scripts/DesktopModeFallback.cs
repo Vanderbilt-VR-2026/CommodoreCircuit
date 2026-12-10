@@ -12,7 +12,8 @@ using UnityEngine.XR;
 /// Adds itself to every scene, so nothing needs to be placed by hand. If no
 /// headset turns up, it lifts the camera to eye height, lets the mouse click
 /// world-space menus like the chalkboard, and adds the WASD walker in the lobby.
-/// The scooter already drives with WASD, so the race scene only gets the mouse fix.
+/// On the race track it puts the camera at the rider's eyes (true first person, like
+/// the headset); T switches to the same third-person chase camera headset players get.
 /// </summary>
 public class DesktopModeFallback : MonoBehaviour
 {
@@ -56,7 +57,7 @@ public class DesktopModeFallback : MonoBehaviour
         var scooter = FindFirstObjectByType<ScooterController>();
         if (scooter)
         {
-            UseChaseCamera(scooter.transform);
+            UseRiderCamera(scooter);
             yield break;
         }
 
@@ -70,30 +71,71 @@ public class DesktopModeFallback : MonoBehaviour
             origin.gameObject.AddComponent<LobbyPlayerController>();
     }
 
-    // Behind and above the scooter, matching where the scenes place the camera in the editor.
-    private static readonly Vector3 ChaseOffset = new Vector3(0f, 1.8f, -3.3f);
-    private static readonly Vector3 ChaseLookAt = new Vector3(0f, 1f, 2f);
+    // First person without a headset: the camera sits where a VR rider's eyes would be, just
+    // behind the handlebar, tipped down so the bars, boost canister and dashboard are in view
+    // the way a headset rider sees them when glancing down. A headset's field of view is much
+    // wider than a monitor's default 60 degrees, so first person widens it to match.
+    private const float RiderLookDown = 16f;
+    private const float FirstPersonFov = 85f;
 
-    private Transform chaseTarget;
-    private Transform chaseCamera;
+    private ScooterController rider;
+    private Camera riderCamera;
+    private float normalFov;
+
+    /// <summary>
+    /// Where the desktop camera sits in first person, in the scooter's local space: the rider's
+    /// eye height, standing behind the handlebar like a VR rider. ThirdPersonView builds its
+    /// chase camera from this on desktop, so both views match what a headset player sees.
+    /// </summary>
+    public static void RiderEyePose(ScooterController scooter, out Vector3 localPosition, out Quaternion localRotation)
+    {
+        float z;
+        if (scooter.HasHandlebarPose)
+        {
+            z = scooter.HandlebarCenterLocal.z - scooter.BarsAheadOfHead;
+        }
+        else
+        {
+            Transform rig = scooter.LeftHandAnchor ? scooter.LeftHandAnchor.parent : null;
+            z = rig && rig != scooter.transform && rig.IsChildOf(scooter.transform)
+                ? scooter.transform.InverseTransformPoint(rig.position).z
+                : 0f;
+        }
+        localPosition = new Vector3(0f, scooter.RiderEyeHeight, z);
+        localRotation = Quaternion.Euler(RiderLookDown, 0f, 0f);
+    }
 
     // The camera's Tracked Pose Driver would otherwise drag it down to the scooter's base.
-    private void UseChaseCamera(Transform scooter)
+    private void UseRiderCamera(ScooterController scooter)
     {
         Camera eye = Camera.main;
         if (!eye) return;
         var poseDriver = eye.GetComponent<UnityEngine.InputSystem.XR.TrackedPoseDriver>();
         if (poseDriver) poseDriver.enabled = false;
-        chaseTarget = scooter;
-        chaseCamera = eye.transform;
+        // Bars where the model's handlebar is, so the dashboard shows as in VR.
+        scooter.UseDesktopHandlebarPose();
+        rider = scooter;
+        riderCamera = eye;
+        normalFov = eye.fieldOfView;
+        PlaceRiderCamera();
     }
 
-    // Runs every frame so nothing else can move the camera back.
+    // Runs every frame so nothing else can move the camera back. Third person (T) moves the
+    // camera itself, so leave it alone while that's on (with the normal field of view).
     private void LateUpdate()
     {
-        if (!chaseTarget || !chaseCamera) return;
-        chaseCamera.position = chaseTarget.TransformPoint(ChaseOffset);
-        chaseCamera.rotation = Quaternion.LookRotation(chaseTarget.TransformPoint(ChaseLookAt) - chaseCamera.position, Vector3.up);
+        if (!rider || !riderCamera) return;
+        bool firstPerson = !ThirdPersonView.Enabled && !ThirdPersonView.Suspended;
+        riderCamera.fieldOfView = firstPerson ? FirstPersonFov : normalFov;
+        if (ThirdPersonView.Enabled && !ThirdPersonView.Suspended) return;
+        PlaceRiderCamera();
+    }
+
+    private void PlaceRiderCamera()
+    {
+        RiderEyePose(rider, out Vector3 local, out Quaternion rotation);
+        Transform scooter = rider.transform;
+        riderCamera.transform.SetPositionAndRotation(scooter.TransformPoint(local), scooter.rotation * rotation);
     }
 
     // The chalkboard only has a Tracked Device Graphic Raycaster, which ignores the mouse.
