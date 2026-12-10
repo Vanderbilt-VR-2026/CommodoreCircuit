@@ -10,20 +10,20 @@ using Object = UnityEngine.Object;
 namespace CommodoreCircuit.EditorTools
 {
     /// <summary>
-    /// Swaps the plain concrete barriers on a few stretches of the Alumni Lawn track for
-    /// "Dare to Grow" construction fencing (water barriers + black privacy mesh + banners),
-    /// like the construction on campus.
+    /// Swaps the plain concrete barriers on the Alumni Lawn track for "Dare to Grow" ones,
+    /// like the construction on campus. The whole track gets the white water barrier base;
+    /// the stretches listed below also get the black privacy fence and banners on top.
     ///
-    ///   CommodoreCircuit > Barriers > Apply Dare To Grow Barriers          (the stretches below)
-    ///   CommodoreCircuit > Barriers > Apply Dare To Grow Barriers Everywhere  (every track wall)
-    ///   CommodoreCircuit > Barriers > Remove Dare To Grow Barriers           (all plain again)
+    ///   CommodoreCircuit > Barriers > Apply Dare To Grow Barriers             (fence on the stretches below)
+    ///   CommodoreCircuit > Barriers > Apply Dare To Grow Barriers Everywhere  (fence on every track wall)
+    ///   CommodoreCircuit > Barriers > Remove Dare To Grow Barriers            (all plain again)
     ///
     /// Only the look changes. The barrier colliders are untouched, so driving is the same.
-    /// The plain barrier visuals on those stretches are switched off, not deleted.
-    /// Running it again rebuilds the fencing from scratch, so it is safe to re-run, and you
+    /// The plain barrier visuals are switched off, not deleted.
+    /// Running it again rebuilds from scratch, so it is safe to re-run, and you
     /// must re-run it after "Build Barriers" on a path (that brings the plain visuals back).
     ///
-    /// To change where the fencing goes, edit the Stretches list below (segment numbers are
+    /// To change where the fence goes, edit the Stretches list below (segment numbers are
     /// the Barrier_### children under each path's "__Built Barriers").
     /// Source art: ArtSource/ConstructionBarrier/DareToGrowBarrier.blend
     /// </summary>
@@ -37,9 +37,8 @@ namespace CommodoreCircuit.EditorTools
 
         private static readonly Stretch[] Stretches =
         {
-            new Stretch("Alumni Track/Barriers/Barrier Right", 179, 182, "east straight, outside, by Neely Auditorium"),
-            new Stretch("Alumni Track/Barriers/Barrier Right", 59, 64, "northwest straight, outside, by Carmichael"),
-            new Stretch("Alumni Track/Barriers/Barrier Left (2)", 92, 96, "west straight, inside, along Greek Row"),
+            new Stretch("Alumni Track/Barriers/Barrier Right", 67, 76, "west corner, outside"),
+            new Stretch("Alumni Track/Barriers/Barrier Right", 90, 98, "south corner, outside"),
         };
 
         // Section order along a stretch: mostly plain mesh with a banner every few panels.
@@ -51,6 +50,8 @@ namespace CommodoreCircuit.EditorTools
         private const string TexPath = "Assets/CommodoreCircuit/Environment/Models/textures/DareToGrow_Banners.png";
         private const string MatDir = "Assets/CommodoreCircuit/Environment/Materials";
         private const string RoutePath = "Assets/CampusTrack/alumni_track_route.json";
+        private const string BaseMeshPath = "Assets/CommodoreCircuit/Environment/Models/DTG_BarrierBase.asset";
+        private const string BaseNote = "base only";
         private const float ModuleLength = 3f;
 
         [Serializable] private class Route { public float[] centerline; }
@@ -139,6 +140,8 @@ namespace CommodoreCircuit.EditorTools
             Material[] mats = Materials();
             List<Vector3> center = Centerline();
 
+            Mesh baseMesh = BaseMesh(meshes["Plain"], MaterialsFor("Plain", meshes["Plain"], mats));
+
             Clear();
             var root = new GameObject(RootName);
             Undo.RegisterCreatedObjectUndo(root, "Dare To Grow barriers");
@@ -146,8 +149,9 @@ namespace CommodoreCircuit.EditorTools
             if (track != null) root.transform.SetParent(track.transform, false);
 
             int placed = 0, hidden = 0;
-            foreach (Stretch s in stretches)
+            foreach (Stretch s in WholeTrack(stretches))
             {
+                bool fenced = s.note != BaseNote;
                 GameObject pgo = GameObject.Find(s.path);
                 BarrierPath path = pgo != null ? pgo.GetComponent<BarrierPath>() : null;
                 if (path == null) { Debug.LogWarning($"Dare To Grow: no barrier path at '{s.path}'"); continue; }
@@ -184,9 +188,10 @@ namespace CommodoreCircuit.EditorTools
                     Vector3 toTrack = Flat(Nearest(center, mid) - mid);
                     Vector3 front = Vector3.Dot(side, toTrack) >= 0 ? side : -side;
 
-                    string variant = Pattern[k % Pattern.Length];
+                    // Base-only sections are placed like a plain one, then drawn without the fence.
+                    string variant = fenced ? Pattern[k % Pattern.Length] : "Plain";
                     Mesh mesh = meshes[variant];
-                    var go = new GameObject($"DTG_{variant}_{k:00}");
+                    var go = new GameObject($"DTG_{(fenced ? variant : "Base")}_{k:00}");
                     go.transform.SetParent(group.transform, true);
                     go.transform.position = new Vector3(mid.x, Mathf.Min(a.y, b.y), mid.z);
                     go.transform.rotation = Quaternion.LookRotation(front, Vector3.up) * MeshBasis(mesh, out float meshLen);
@@ -194,7 +199,7 @@ namespace CommodoreCircuit.EditorTools
                     Vector3 sc = Vector3.one;
                     if (LengthAxisIsX(mesh)) sc.x = len / meshLen; else sc.z = len / meshLen;
                     go.transform.localScale = sc;
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    go.AddComponent<MeshFilter>().sharedMesh = fenced ? mesh : baseMesh;
                     var mr = go.AddComponent<MeshRenderer>();
                     mr.sharedMaterials = MaterialsFor(variant, mesh, mats);
                     GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
@@ -204,8 +209,35 @@ namespace CommodoreCircuit.EditorTools
 
             EditorSceneManager.MarkSceneDirty(root.scene);
             EditorSceneManager.SaveScene(root.scene);
-            Debug.Log($"Dare To Grow: placed {placed} fence sections, hid {hidden} plain barrier pieces. Scene saved.");
+            Debug.Log($"Dare To Grow: placed {placed} barrier sections, hid {hidden} plain barrier pieces. Scene saved.");
             Capture(root);
+        }
+
+        /// <summary>Splits every barrier path into runs that get the fence and runs that only get the base.</summary>
+        private static List<Stretch> WholeTrack(Stretch[] fenced)
+        {
+            var runs = new List<Stretch>();
+            foreach (Stretch whole in EveryStretch())
+            {
+                int start = whole.first;
+                string note = NoteAt(fenced, whole.path, start);
+                for (int i = whole.first + 1; i <= whole.last + 1; i++)
+                {
+                    string next = i <= whole.last ? NoteAt(fenced, whole.path, i) : null;
+                    if (next == note) continue;
+                    runs.Add(new Stretch(whole.path, start, i - 1, note));
+                    start = i;
+                    note = next;
+                }
+            }
+            return runs;
+        }
+
+        private static string NoteAt(Stretch[] fenced, string path, int segment)
+        {
+            foreach (Stretch s in fenced)
+                if (s.path == path && segment >= s.first && segment <= s.last) return s.note;
+            return BaseNote;
         }
 
         // ------------------------------------------------------------------ geometry helpers
@@ -273,6 +305,40 @@ namespace CommodoreCircuit.EditorTools
                     return null;
                 }
             return d;
+        }
+
+        /// <summary>
+        /// The fence section with everything above the white barrier cut off. Keeps the same
+        /// submeshes, so it uses the same materials, and the dark slots in the barrier stay.
+        /// </summary>
+        private static Mesh BaseMesh(Mesh full, Material[] use)
+        {
+            int plastic = Mathf.Max(0, Array.FindIndex(use, m => m.name == "DTG_BarrierPlastic"));
+            float top = full.GetSubMesh(plastic).bounds.max.y + 0.01f;
+            Vector3[] verts = full.vertices;
+
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(BaseMeshPath);
+            bool isNew = mesh == null;
+            if (isNew) mesh = new Mesh();
+            EditorUtility.CopySerialized(full, mesh);
+            mesh.name = "DTG_BarrierBase";
+
+            for (int sub = 0; sub < full.subMeshCount; sub++)
+            {
+                int[] tris = full.GetTriangles(sub);
+                var keep = new List<int>();
+                bool metal = use[sub].name == "DTG_FenceMetal";
+                for (int t = 0; t < tris.Length && !metal; t += 3)
+                    if (verts[tris[t]].y <= top && verts[tris[t + 1]].y <= top && verts[tris[t + 2]].y <= top)
+                        keep.AddRange(new[] { tris[t], tris[t + 1], tris[t + 2] });
+                mesh.SetTriangles(keep, sub, false);
+            }
+            mesh.RecalculateBounds();
+
+            if (isNew) AssetDatabase.CreateAsset(mesh, BaseMeshPath);
+            else EditorUtility.SetDirty(mesh);
+            AssetDatabase.SaveAssets();
+            return mesh;
         }
 
         /// <summary>
@@ -356,7 +422,7 @@ namespace CommodoreCircuit.EditorTools
                 foreach (Transform group in root.transform)
                 {
                     int n = group.childCount;
-                    if (n == 0) continue;
+                    if (n == 0 || group.name.Contains(BaseNote)) continue;
                     Transform first = group.GetChild(0), mid = group.GetChild(n / 2), last = group.GetChild(n - 1);
                     Vector3 along = Flat(last.position - first.position).normalized;
                     Vector3 front = Flat(Nearest(center, mid.position) - mid.position).normalized; // toward the track
