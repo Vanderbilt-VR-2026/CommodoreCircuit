@@ -299,7 +299,11 @@ namespace CommodoreCircuit.Scooter
             {
                 riderAvatar.SetActive(true);
                 var model = riderAvatar.GetComponentInChildren<CommodoreCircuit.Characters.CharacterModel>();
-                if (model) model.Apply(CommodoreCircuit.Characters.CharacterSelection.Index);
+                if (model)
+                {
+                    model.Apply(CommodoreCircuit.Characters.CharacterSelection.Index);
+                    model.SetBody(CommodoreCircuit.Characters.BodySettings.Height, CommodoreCircuit.Characters.BodySettings.Weight);
+                }
             }
         }
 
@@ -308,8 +312,9 @@ namespace CommodoreCircuit.Scooter
         {
             var root = new GameObject("Third Person Rider").transform;
             root.SetParent(scooter.transform, false);
-            CommodoreCircuit.Characters.CharacterModel.Create(root, CommodoreCircuit.Characters.CharacterSelection.Index,
+            var model = CommodoreCircuit.Characters.CharacterModel.Create(root, CommodoreCircuit.Characters.CharacterSelection.Index,
                 null, new Vector3(0f, scooter.RiderEyeHeight, 0f));
+            model.SetBody(CommodoreCircuit.Characters.BodySettings.Height, CommodoreCircuit.Characters.BodySettings.Weight);
             return root.gameObject;
         }
 

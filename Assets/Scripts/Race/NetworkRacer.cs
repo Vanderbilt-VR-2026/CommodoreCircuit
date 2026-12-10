@@ -34,6 +34,14 @@ namespace CommodoreCircuit.Race
         [Networked] public int CharacterIndex { get; set; }
         /// <summary>Which scooter paint job this player picked in the lobby (ScooterSkins).</summary>
         [Networked] public int SkinIndex { get; set; }
+        /// <summary>How tall / heavy this player made their character in the lobby (percent; 0 = not sent yet). Looks only.</summary>
+        [Networked] public int BodyHeightPercent { get; set; }
+        [Networked] public int BodyWeightPercent { get; set; }
+        /// <summary>This player is up on the victory overlook; everyone else sees them as a <see cref="GodDrone"/>.</summary>
+        [Networked] public NetworkBool InGod { get; set; }
+        [Networked] public Vector3 GodPosition { get; set; }
+        [Networked] public float GodYaw { get; set; }
+        [Networked] public float GodScale { get; set; }
 
         public PlayerRef Player => Object ? Object.StateAuthority : PlayerRef.None;
         public bool IsLive => Object && Object.IsValid;
@@ -49,6 +57,10 @@ namespace CommodoreCircuit.Race
             // NetworkRacer, but it has its own body, so it's skipped.
             if (!HasStateAuthority && !GetComponent<FusionNetworkPlayer>() && !GetComponent<RemoteRacerVisual>())
                 gameObject.AddComponent<RemoteRacerVisual>().Init(head, FusionNetworkPlayer.ColorForPlayer(Player));
+
+            // And while they look over the course from the overlook, a drone with their character on top.
+            if (!HasStateAuthority && !GetComponent<FusionNetworkPlayer>() && !GetComponent<GodDrone>())
+                gameObject.AddComponent<GodDrone>().Init(this, FusionNetworkPlayer.ColorForPlayer(Player));
         }
 
         public override void Despawned(NetworkRunner runner, bool hasState) => All.Remove(this);
@@ -61,6 +73,18 @@ namespace CommodoreCircuit.Race
 
             CharacterIndex = CommodoreCircuit.Characters.CharacterSelection.Index;
             SkinIndex = CommodoreCircuit.Scooter.ScooterSkins.Index;
+            BodyHeightPercent = CommodoreCircuit.Characters.BodySettings.ToPercent(CommodoreCircuit.Characters.BodySettings.Height);
+            BodyWeightPercent = CommodoreCircuit.Characters.BodySettings.ToPercent(CommodoreCircuit.Characters.BodySettings.Weight);
+
+            // Tell everyone where our overlook view is (or that we are back on the ground).
+            if (VictoryOverlook.TryGetGodPose(out Vector3 eyes, out float yaw, out float scale))
+            {
+                InGod = true;
+                GodPosition = eyes;
+                GodYaw = yaw;
+                GodScale = scale;
+            }
+            else if (InGod) InGod = false;
 
             var me = RaceProgress.Local;
             bool onTrack = me != null && RaceTrack.Instance != null && RaceTrack.Instance.IsReady;

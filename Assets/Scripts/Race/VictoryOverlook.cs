@@ -34,6 +34,20 @@ namespace CommodoreCircuit.Race
         /// <summary>How many times bigger than normal the viewer is (1 on the ground). On-screen panels scale with it.</summary>
         public static float ViewScale { get; private set; } = 1f;
 
+        /// <summary>
+        /// Where the local player's eyes are while they look over the course (for the drone other players see),
+        /// and how big the viewer is. False when not on the overlook.
+        /// </summary>
+        public static bool TryGetGodPose(out Vector3 eyes, out float yawDegrees, out float scale)
+        {
+            eyes = default; yawDegrees = 0f; scale = 1f;
+            if (!Active || Instance == null || Instance.cam == null) return false;
+            eyes = Instance.cam.transform.position;
+            yawDegrees = Instance.cam.transform.eulerAngles.y;
+            scale = GodDrone.WorldScaleFor(ViewScale);   // the size other players see your drone at
+            return true;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { Instance = null; Active = false; HoldResults = false; ViewScale = 1f; }
 
@@ -104,7 +118,8 @@ namespace CommodoreCircuit.Race
         private Vector3 savedLocalScale = Vector3.one;
         private readonly List<Renderer> hiddenHands = new List<Renderer>();
 
-        private InputAction moveAction, turnAction, skipAction;
+        private InputAction moveAction, turnAction, skipAction, previewAction;
+        private GodDrone dronePreview;
 
         private class Mini
         {
@@ -140,6 +155,11 @@ namespace CommodoreCircuit.Race
             skipAction.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");    // Y
             skipAction.AddBinding("<XRController>{RightHand}/{SecondaryButton}");   // B
             skipAction.AddBinding("<Keyboard>/space");
+            // Look at your own drone (other players see you as one): A or X on the controllers, P on the keyboard.
+            previewAction = new InputAction("OverlookDronePreview", InputActionType.Button);
+            previewAction.AddBinding("<XRController>{RightHand}/{PrimaryButton}");   // A
+            previewAction.AddBinding("<XRController>{LeftHand}/{PrimaryButton}");    // X
+            previewAction.AddBinding("<Keyboard>/p");
         }
 
         private void OnDestroy()
@@ -155,6 +175,7 @@ namespace CommodoreCircuit.Race
             moveAction?.Dispose();
             turnAction?.Dispose();
             skipAction?.Dispose();
+            previewAction?.Dispose();
             foreach (var mesh in scooterMeshes.Values) if (mesh) Destroy(mesh);
             if (fadeMaterial) Destroy(fadeMaterial);
         }
@@ -288,6 +309,7 @@ namespace CommodoreCircuit.Race
             moveAction.Enable();
             turnAction.Enable();
             skipAction.Enable();
+            previewAction.Enable();
 
             Active = true;
             ViewScale = viewScale;
@@ -350,6 +372,20 @@ namespace CommodoreCircuit.Race
             }
 
             godTime += Time.unscaledDeltaTime;
+            if (previewAction.WasPressedThisFrame())
+            {
+                if (dronePreview)
+                {
+                    Destroy(dronePreview.gameObject);
+                    dronePreview = null;
+                    Debug.Log("[Overlook] Drone preview closed.");
+                }
+                else
+                {
+                    dronePreview = GodDrone.CreatePreview(CharacterSelection.Index, FusionColor());
+                    Debug.Log("[Overlook] Showing your drone.");
+                }
+            }
             if (godTime > 3f && skipAction.WasPressedThisFrame())
             {
                 StartCoroutine(Leave());
@@ -386,6 +422,8 @@ namespace CommodoreCircuit.Race
             moveAction.Disable();
             turnAction.Disable();
             skipAction.Disable();
+            previewAction.Disable();
+            if (dronePreview) Destroy(dronePreview.gameObject);
 
             // Hand everything back in the order that keeps the third-person camera's saved pose correct.
             if (rig) { rig.localPosition = savedLocalPosition; rig.localRotation = savedLocalRotation; rig.localScale = savedLocalScale; }
@@ -641,6 +679,22 @@ namespace CommodoreCircuit.Race
             mini.Root.localScale = Vector3.one * RacerWorldScale;
         }
 
+        // A black outline so the text reads against the sky. TextMeshPro throws if the text has no font material yet
+        // (it happens when its default font did not load), so give it one first and never let a missing outline break the view.
+        private static void Outline(TMP_Text text)
+        {
+            try
+            {
+                if (text.font == null) text.font = TMP_Settings.defaultFontAsset;
+                if (text.font == null) return;
+                if (text.fontSharedMaterial == null) text.fontSharedMaterial = text.font.material;
+                if (text.fontSharedMaterial == null) return;
+                text.outlineWidth = 0.25f;
+                text.outlineColor = new Color32(0, 0, 0, 255);
+            }
+            catch (System.Exception) { /* plain text is fine */ }
+        }
+
         private TextMeshPro MakeLabel()
         {
             var go = new GameObject("Racer Tag");
@@ -649,8 +703,7 @@ namespace CommodoreCircuit.Race
             text.fontSize = 1.1f;
             text.fontStyle = FontStyles.Bold;
             text.alignment = TextAlignmentOptions.Center;
-            text.outlineWidth = 0.25f;
-            text.outlineColor = new Color32(0, 0, 0, 255);
+            Outline(text);
             text.rectTransform.sizeDelta = new Vector2(4f, 0.5f);
             return text;
         }
@@ -714,18 +767,24 @@ namespace CommodoreCircuit.Race
             hint.fontSize = 1.5f;
             hint.alignment = TextAlignmentOptions.Center;
             hint.color = new Color(1f, 0.85f, 0.35f);
-            hint.outlineWidth = 0.25f;
-            hint.outlineColor = new Color32(0, 0, 0, 255);
+            Outline(hint);
             hint.rectTransform.sizeDelta = new Vector2(7f, 3f);
             bool headset = UnityEngine.XR.XRSettings.isDeviceActive;
             hint.text = "<size=130%><b>" + (forced ? "GOD VIEW (test key: K leaves)" : "YOU FINISHED!") + "</b></size>\n" + (giantNow ? "You're a giant now. Watch the race below.\n" : "Watch the rest of the race from up here.\n") +
-                        (headset ? "Left stick: walk   Right stick: turn   Y or B: skip"
-                                 : "W A S D: walk   Q / E or right mouse: turn   Space: skip");
+                        (headset ? "Left stick: walk   Right stick: turn   Y or B: skip   A or X: see your drone"
+                                 : "W A S D: walk   Q / E or right mouse: turn   Space: skip   P: see your drone");
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             go.transform.localScale = Vector3.one * viewScale;
             go.transform.position = stand + forward * (1.4f * viewScale) + Vector3.up * (1.5f * viewScale);
             go.transform.rotation = Quaternion.LookRotation(forward, Vector3.up);
+        }
+
+        // Our own player colour, the same one the other players see on our drone.
+        private static Color FusionColor()
+        {
+            var racer = NetworkRacer.LocalRacer;
+            return racer && racer.IsLive ? FusionNetworkPlayer.ColorForPlayer(racer.Player) : new Color(0.95f, 0.75f, 0.2f);
         }
 
         private void UpdateHint()
