@@ -504,24 +504,6 @@ namespace CommodoreCircuit.Scooter
             RiderSetUp?.Invoke();
         }
 
-        /// <summary>
-        /// Keyboard testing (no headset): put the bars where the scooter model's handlebar is, as a
-        /// VR rider gets them, so the dashboard shows. Hand steering stays idle: no controllers grab them.
-        /// </summary>
-        public void UseDesktopHandlebarPose()
-        {
-            if (isCalibrated) return;
-            handlebarCenterLocal = hasBarsRest
-                ? barsRestLocal
-                : new Vector3(0f, riderEyeHeight - barsBelowHead, barsAheadOfHead);
-            handlebarWidth = 0.5f;
-            neutralHandlebarAngle = 0f;
-            isCalibrated = true;
-        }
-
-        /// <summary>How far in front of the rider's eyes the bars sit, in metres.</summary>
-        public float BarsAheadOfHead => barsAheadOfHead;
-
         private void PlaceBarsInFrontOfRider()
         {
             if (hasBarsRest)

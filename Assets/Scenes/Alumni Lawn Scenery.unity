@@ -2458,6 +2458,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1437303389}
     m_Modifications:
+    - target: {fileID: 567185816220458638, guid: de77db61733ff4685a64b8a923c837d4, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 567185816220458638, guid: de77db61733ff4685a64b8a923c837d4, type: 3}
+      propertyPath: 'm_Materials.Array.data[5]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 39252e4b6cb954aebb42d6faaa04241f, type: 2}
     - target: {fileID: 2389246647422576009, guid: de77db61733ff4685a64b8a923c837d4, type: 3}
       propertyPath: m_Mesh
       value: 
@@ -147721,6 +147729,7 @@ MeshRenderer:
   m_RendererPriority: 0
   m_Materials:
   - {fileID: -1617759662481979092, guid: 4e8833716d6224d409f9092389944406, type: 3}
+  - {fileID: 2100000, guid: 39252e4b6cb954aebb42d6faaa04241f, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -188209,6 +188218,9 @@ MonoBehaviour:
   popOut: 0.2
   blockBurst: 0.4
   warnSeconds: 2
+  closeFill: 0.2
+  closeLineStrength: 0.75
+  closeRadii: 2
 --- !u!23 &1604437832
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -201991,6 +202003,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 473656545679744330, guid: 510640bdc5be5467dbb4cc70008b1c9b, type: 3}
+      propertyPath: m_Materials.Array.size
+      value: 6
+      objectReference: {fileID: 0}
+    - target: {fileID: 473656545679744330, guid: 510640bdc5be5467dbb4cc70008b1c9b, type: 3}
+      propertyPath: 'm_Materials.Array.data[5]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 39252e4b6cb954aebb42d6faaa04241f, type: 2}
     - target: {fileID: 5415626100015181427, guid: 510640bdc5be5467dbb4cc70008b1c9b, type: 3}
       propertyPath: m_Name
       value: Sarratt Student Center (Model)
@@ -235613,6 +235633,7 @@ MeshRenderer:
   m_RendererPriority: 0
   m_Materials:
   - {fileID: -1617759662481979092, guid: 3665a482f71bd48679e5b5f603134829, type: 3}
+  - {fileID: 2100000, guid: 39252e4b6cb954aebb42d6faaa04241f, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
