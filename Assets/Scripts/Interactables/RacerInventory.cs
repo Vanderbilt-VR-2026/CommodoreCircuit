@@ -5,17 +5,18 @@ using CommodoreCircuit.Scooter;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 using static CommodoreCircuit.Interactables.InteractableUtil;
 
 namespace CommodoreCircuit.Interactables
 {
     /// <summary>
     /// The one item a racer is holding. <see cref="ItemBox"/> gives a random one
-    /// (after a short roulette), and B / Y (E on the keyboard) uses it.
+    /// (after a short roulette), and B (E on the keyboard) uses it.
     ///
-    /// The held item floats, spinning, just below eye level in front of the bars, so
-    /// the rider sees it without a HUD panel. It's placed from the scooter's heading,
-    /// not the head, so it doesn't swim when you look around.
+    /// In first person the held item shows on a small screen mounted above the handlebar.
+    /// In third person it floats, spinning, just below eye level ahead of the scooter.
+    /// Both are placed from the scooter, not the head, so they don't swim when you look around.
     ///
     /// Added to the scooter automatically by <see cref="ScooterController"/>.
     /// </summary>
@@ -52,6 +53,12 @@ namespace CommodoreCircuit.Interactables
         public float displaySize = 0.16f;
         public float displaySpin = 90f;
 
+        [Header("Handlebar screen (first person)")]
+        [Tooltip("Centre of the screen, relative to the handlebar.")]
+        public Vector3 screenAboveBars = new Vector3(0f, 0.17f, 0.02f);
+        [Tooltip("Width and height of the screen (m).")]
+        public Vector2 screenSize = new Vector2(0.26f, 0.2f);
+
         public ItemType Held { get; private set; }
         public bool IsRolling => rollEndsAt > 0f;
         /// <summary>Raised when the held item changes (including to None when used).</summary>
@@ -75,6 +82,8 @@ namespace CommodoreCircuit.Interactables
         Transform spinPivot;
         TextMeshPro label;
         Camera cachedCamera;
+        GameObject screen;
+        bool onScreen;
 
         void Awake()
         {
@@ -83,7 +92,6 @@ namespace CommodoreCircuit.Interactables
 
             useAction = new InputAction("UseItem", InputActionType.Button);
             useAction.AddBinding("<XRController>{RightHand}/{SecondaryButton}");   // B
-            useAction.AddBinding("<XRController>{LeftHand}/{SecondaryButton}");    // Y
             useAction.AddBinding("<Keyboard>/e");
 
             audioSource = gameObject.AddComponent<AudioSource>();
@@ -181,7 +189,7 @@ namespace CommodoreCircuit.Interactables
         void SetHeld(ItemType type)
         {
             Held = type;
-            ShowDisplay(type, type == ItemType.None ? "" : ItemCatalog.DisplayName(type) + "\n<size=70%>B / Y TO USE</size>");
+            ShowDisplay(type, type == ItemType.None ? "" : ItemCatalog.DisplayName(type) + "\n<size=70%>B TO USE</size>");
             HeldChanged?.Invoke(type);
         }
 
@@ -274,6 +282,32 @@ namespace CommodoreCircuit.Interactables
             if (label != null) label.text = text;
         }
 
+        // A dark panel with a gold edge, behind the item.
+        void BuildScreen()
+        {
+            screen = new GameObject("Screen", typeof(RectTransform));
+            screen.transform.SetParent(displayRoot, false);
+            screen.transform.localPosition = new Vector3(0f, 0f, 0.07f);   // behind the item
+            var canvas = screen.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.WorldSpace;
+            var rect = (RectTransform)screen.transform;
+            rect.sizeDelta = screenSize * 1000f;   // 1 unit = 1 mm
+            rect.localScale = Vector3.one * 0.001f;
+            Panel(rect, screenSize * 1000f + Vector2.one * 8f, new Color32(0xCF, 0xAE, 0x70, 0xFF));
+            Panel(rect, screenSize * 1000f, new Color(0.05f, 0.06f, 0.08f, 1f));
+            screen.SetActive(false);
+        }
+
+        static void Panel(Transform parent, Vector2 size, Color color)
+        {
+            var go = new GameObject("Panel", typeof(RectTransform));
+            go.transform.SetParent(parent, false);
+            ((RectTransform)go.transform).sizeDelta = size;
+            var image = go.AddComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+        }
+
         GameObject BuildDisplay(ItemType type)
         {
             var catalog = ItemCatalog.Instance;
@@ -293,6 +327,7 @@ namespace CommodoreCircuit.Interactables
             displayRoot = new GameObject("Held Item Display").transform;
             spinPivot = new GameObject("Spin").transform;
             spinPivot.SetParent(displayRoot, false);
+            BuildScreen();
 
             var labelGo = new GameObject("Label");
             labelGo.transform.SetParent(displayRoot, false);
@@ -310,7 +345,11 @@ namespace CommodoreCircuit.Interactables
 
         void LateUpdate()
         {
+            bool firstPerson = scooter != null && scooter.HasHandlebarPose && !ThirdPersonView.Enabled && !VictoryOverlook.Active;
+            // The screen is part of the scooter, so it's there even before the first item.
+            if (firstPerson) EnsureDisplayRoot();
             if (displayRoot == null) return;
+            if (firstPerson != onScreen) UseScreenLayout(firstPerson);
             if (cachedCamera == null || !cachedCamera.isActiveAndEnabled) cachedCamera = Camera.main;
             if (cachedCamera == null) return;
 
@@ -318,12 +357,24 @@ namespace CommodoreCircuit.Interactables
             Vector3 forward = transform.forward;
             forward.y = 0f;
             forward = forward.sqrMagnitude > 1e-4f ? forward.normalized : Vector3.forward;
-            Vector3 pos = eye.position + forward * displayDistance + Vector3.down * displayDrop;
+            Vector3 pos = firstPerson
+                ? scooter.transform.TransformPoint(scooter.BarsMountLocal + screenAboveBars)
+                : eye.position + forward * displayDistance + Vector3.down * displayDrop;
             Vector3 look = pos - eye.position;
             displayRoot.SetPositionAndRotation(pos, Quaternion.LookRotation(look, Vector3.up));
 
             float spin = IsRolling ? displaySpin * 4f : displaySpin;
             spinPivot.Rotate(Vector3.up, spin * Time.deltaTime, Space.Self);
+        }
+
+        // On the screen the item and its name fit inside the panel; floating, the name hangs below.
+        void UseScreenLayout(bool on)
+        {
+            onScreen = on;
+            screen.SetActive(on);
+            spinPivot.localPosition = on ? new Vector3(0f, 0.028f, 0f) : Vector3.zero;
+            spinPivot.localScale = Vector3.one * (on ? 0.7f : 1f);
+            label.transform.localPosition = on ? new Vector3(0f, -0.062f, 0.05f) : new Vector3(0f, -displaySize * 0.85f, 0f);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using CommodoreCircuit.Race;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -12,6 +13,8 @@ namespace CommodoreCircuit.Lobby
     /// NEXT on the last page, or BACK on the first, returns to the menu, and so does leaving it alone
     /// for <see cref="idleReset"/> seconds, so the next player finds the menu.
     /// Pages are shared: a section lists the slide numbers it shows. Built by LobbyTvBuilder.
+    /// The menu also gets TRY FIRST PERSON and TRY THIRD PERSON buttons (added at runtime) that start
+    /// <see cref="PracticeMode"/> in that view.
     /// </summary>
     public class LobbyTvTutorial : MonoBehaviour
     {
@@ -59,6 +62,64 @@ namespace CommodoreCircuit.Lobby
             if (backButton) backButton.onClick.AddListener(() => Step(-1));
             if (nextButton) nextButton.onClick.AddListener(() => Step(1));
             if (menuButton) menuButton.onClick.AddListener(ShowMenu);
+            tryFirstLabel = AddTryButton(TryFirstText, -275f, false);
+            tryThirdLabel = AddTryButton(TryThirdText, 275f, true);
+        }
+
+        private const string TryFirstText = "TRY FIRST PERSON", TryThirdText = "TRY THIRD PERSON";
+        private TMP_Text tryFirstLabel, tryThirdLabel;
+
+        // A gold button along the bottom of the menu page, under that view's card.
+        private TMP_Text AddTryButton(string text, float x, bool thirdPerson)
+        {
+            if (!menu) return null;
+            var go = new GameObject(text, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.layer = menu.gameObject.layer;
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(menu.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+            rect.anchoredPosition = new Vector2(x, 34f);
+            rect.sizeDelta = new Vector2(490f, 56f);
+
+            var image = go.GetComponent<Image>();
+            var button = go.GetComponent<Button>();
+            button.targetGraphic = image;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            ColorBlock colors = button.colors;
+            colors.normalColor = colors.selectedColor = new Color32(0xFF, 0xC7, 0x2C, 0xFF);
+            colors.highlightedColor = new Color32(0xFF, 0xDF, 0x80, 0xFF);
+            colors.pressedColor = Color.white;
+            button.colors = colors;
+            button.onClick.AddListener(() => TryIt(thirdPerson));
+
+            var labelGo = new GameObject("Label", typeof(RectTransform));
+            labelGo.layer = go.layer;
+            var labelRect = (RectTransform)labelGo.transform;
+            labelRect.SetParent(rect, false);
+            labelRect.anchorMin = Vector2.zero;
+            labelRect.anchorMax = Vector2.one;
+            labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+            var label = labelGo.AddComponent<TextMeshProUGUI>();
+            if (modeLabel) label.font = modeLabel.font;
+            label.text = text;
+            label.fontSize = 30f;
+            label.color = new Color32(0x14, 0x14, 0x14, 0xFF);
+            label.alignment = TextAlignmentOptions.Center;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        // Practice is solo, so it would pull you out of a lobby your friends are waiting in.
+        private void TryIt(bool thirdPerson)
+        {
+            var manager = FusionNetworkManager.Instance;
+            if (manager && manager.State != FusionNetworkManager.LobbyState.Menu)
+            {
+                TMP_Text pressed = thirdPerson ? tryThirdLabel : tryFirstLabel;
+                if (pressed) pressed.text = "LEAVE YOUR LOBBY FIRST";
+                return;
+            }
+            PracticeMode.Begin(thirdPerson);
         }
 
         private void OnEnable()
@@ -91,6 +152,8 @@ namespace CommodoreCircuit.Lobby
 
         private void ShowMenu()
         {
+            if (tryFirstLabel) tryFirstLabel.text = TryFirstText;
+            if (tryThirdLabel) tryThirdLabel.text = TryThirdText;
             section = -1;
             page = 0;
             Refresh();

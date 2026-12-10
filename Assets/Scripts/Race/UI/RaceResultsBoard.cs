@@ -30,6 +30,9 @@ namespace CommodoreCircuit.Race.UI
 
         [Header("Timing")]
         [SerializeField] private float bannerSeconds = 2.2f;
+        [Tooltip("Size of the FINISH banner relative to how it was built (1 = 1.6 m wide at 2.4 m, about 37 degrees " +
+                 "of view). 1.6 fills about 56 degrees; above ~2 it starts running off the sides of a Quest view.")]
+        [SerializeField, Range(0.5f, 2.5f)] private float bannerScale = 1.6f;
         [SerializeField] private float boardFadeSeconds = 0.35f;
 
         [Header("Colors")]
@@ -101,7 +104,7 @@ namespace CommodoreCircuit.Race.UI
             if (bannerOn && finishBanner)
             {
                 float pop = Mathf.Clamp01(age / 0.25f);
-                finishBanner.transform.localScale = Vector3.one * Mathf.Lerp(1.5f, 1f, 1f - (1f - pop) * (1f - pop));
+                finishBanner.transform.localScale = Vector3.one * (bannerScale * Mathf.Lerp(1.5f, 1f, 1f - (1f - pop) * (1f - pop)));
                 finishBanner.alpha = Mathf.Clamp01((bannerSeconds - age) / 0.3f);
             }
 
@@ -118,7 +121,7 @@ namespace CommodoreCircuit.Race.UI
                 Refresh(session, raceOver);
             }
 
-            if (!session.IsNetworked && age > bannerSeconds + 1.5f && restartAction.WasPressedThisFrame())
+            if (!session.IsNetworked && age > bannerSeconds + 1.5f && !RacePauseMenu.IsOpen && restartAction.WasPressedThisFrame())
                 session.RequestRestart();
         }
 

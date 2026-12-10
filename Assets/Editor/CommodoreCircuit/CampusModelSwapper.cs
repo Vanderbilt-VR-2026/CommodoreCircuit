@@ -84,9 +84,15 @@ namespace CommodoreCircuit.EditorTools
         }
 
         // Prefabs made but not placed yet.
-        private static readonly (string fbx, string part)[] Extras =
+        private static readonly (string fbx, string part)[] Extras = { };
+
+        // Landmarks with no gray box in the scene (outside the generated scenery radius), placed at
+        // their real OpenStreetMap spot as skyline pieces seen from the track.
+        // Zeppos Tower: the "West End Tower" node of Nicolas S. Zeppos College (campus.osm), in the
+        // same projection as gen_scenery.py. ~160 m west of the track's nearest point.
+        private static readonly (string name, string fbx, string part, Vector2 pivot, float yaw)[] Landmarks =
         {
-            ("WestEndTower.fbx", "WestEndTower"),
+            ("Zeppos Tower", "WestEndTower.fbx", "WestEndTower", new Vector2(-285.2f, -58.3f), 22.5f),
         };
 
         private const string LampFbx = "Campus_Lamppost.fbx";
@@ -127,6 +133,11 @@ namespace CommodoreCircuit.EditorTools
                 GameObject prefab = MakePrefab(b.fbx, b.part, report);
                 if (prefab == null) continue;
                 report.Add(SwapExact(b.grayBox, prefab, b.pivot, b.frameYaw, route));
+            }
+            foreach (var l in Landmarks)
+            {
+                GameObject prefab = MakePrefab(l.fbx, l.part, report);
+                if (prefab != null) report.Add(PlaceLandmark(l.name, prefab, l.pivot, l.yaw));
             }
             GameObject lamp = MakePrefab(LampFbx, LampPart, report);
             if (lamp != null) report.Add(SwapScatter("LampPosts", "LampPost_", new[] { lamp }, route, false));
@@ -207,6 +218,45 @@ namespace CommodoreCircuit.EditorTools
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
             UnityEngine.Object.DestroyImmediate(root);
             return saved;
+        }
+
+        // ------------------------------------------------------------------ landmarks
+
+        [MenuItem("CommodoreCircuit/Environment/Place Campus Landmarks (Zeppos Tower)")]
+        private static void PlaceLandmarksMenu()
+        {
+            var report = new List<string>();
+            foreach (var l in Landmarks)
+            {
+                GameObject prefab = MakePrefab(l.fbx, l.part, report);
+                if (prefab != null) report.Add(PlaceLandmark(l.name, prefab, l.pivot, l.yaw));
+            }
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            string msg = string.Join("\n", report);
+            Debug.Log("Place Campus Landmarks:\n" + msg);
+            EditorUtility.DisplayDialog("Campus landmarks", msg + "\n\nSave the scene (Cmd+S).", "OK");
+        }
+
+        // Puts a landmark at a fixed spot under Alumni Lawn Scenery > Buildings (or the scene root),
+        // replacing one placed earlier. Static, so it batches with the rest of the scenery.
+        private static string PlaceLandmark(string name, GameObject prefab, Vector2 pivot, float yaw)
+        {
+            GameObject scenery = GameObject.Find("Alumni Lawn Scenery");
+            Transform parent = scenery != null ? (scenery.transform.Find("Buildings") ?? scenery.transform) : null;
+            Scene scene = scenery != null ? scenery.scene : EditorSceneManager.GetActiveScene();
+
+            GameObject old = parent != null ? parent.Find(name + ModelSuffix)?.gameObject : GameObject.Find(name + ModelSuffix);
+            if (old != null) Undo.DestroyObjectImmediate(old);
+
+            GameObject inst = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);
+            Undo.RegisterCreatedObjectUndo(inst, "Place landmark");
+            inst.name = name + ModelSuffix;
+            if (parent != null) inst.transform.SetParent(parent, false);
+            inst.transform.SetPositionAndRotation(new Vector3(pivot.x, 0f, pivot.y), Quaternion.Euler(0f, yaw, 0f));
+            GameObjectUtility.SetStaticEditorFlags(inst, StaticEditorFlags.BatchingStatic);
+            Bounds wb = WorldBounds(inst);
+            return $"{name}: placed at ({pivot.x:0.0}, {pivot.y:0.0}), {wb.size.y:0} m tall" +
+                   (parent == null ? " (no Alumni Lawn Scenery in this scene, so it went at the scene root)." : ".");
         }
 
         // ------------------------------------------------------------------ buildings

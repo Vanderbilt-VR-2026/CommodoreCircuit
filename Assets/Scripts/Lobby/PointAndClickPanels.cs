@@ -7,7 +7,7 @@ using UnityEngine.XR.Interaction.Toolkit.UI;
 namespace CommodoreCircuit.Lobby
 {
     /// <summary>
-    /// Sets the lobby's "How to Ride" TV and the back-wall character/scooter picker up exactly like
+    /// Sets the lobby's "How to Ride" TV, the back-wall character/scooter picker and the body board up exactly like
     /// the name whiteboard and the join-code chalkboard, so they work the same way: point a
     /// controller's laser at a button and pull the trigger (or poke it, or click it with the mouse
     /// in desktop mode). For each one it:
@@ -37,6 +37,8 @@ namespace CommodoreCircuit.Lobby
                 Setup(tutorial.GetComponentInParent<Canvas>(true));
             foreach (var picker in FindObjectsByType<Characters.LobbyPickerBoard>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 Setup(picker.GetComponentInChildren<Canvas>(true));
+            foreach (var body in FindObjectsByType<Characters.LobbyBodyBoard>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                Setup(body.GetComponentInChildren<Canvas>(true));
             Destroy(gameObject);
         }
 

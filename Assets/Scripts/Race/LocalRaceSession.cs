@@ -31,7 +31,7 @@ namespace CommodoreCircuit.Race
         private readonly List<BotRacer> botRacers = new List<BotRacer>();
 
         public RacePhase Phase => phase;
-        public int Laps => laps;
+        public int Laps => PracticeMode.Active ? PracticeMode.Laps : laps;
         public float CountdownSeconds => countdownSeconds;
         public float TimeUntilGo => phase == RacePhase.Countdown ? goTime - Time.time : 0f;
         public float RaceTime => phase >= RacePhase.Racing ? Time.time - goTime : 0f;
@@ -51,7 +51,16 @@ namespace CommodoreCircuit.Race
             RaceSession.Register(this, RaceSession.SoloPriority);
             yield return new WaitForSeconds(Mathf.Max(0f, startDelay - networkGraceSeconds));
             if (!active) yield break;
-            BeginCountdown();
+            if (PracticeMode.Active) BeginPractice();
+            else BeginCountdown();
+        }
+
+        // Straight to riding: no "Get ready" or 3-2-1.
+        private void BeginPractice()
+        {
+            goTime = Time.time;
+            phase = RacePhase.Racing;
+            SpawnBots();
         }
 
         private void OnDisable()
@@ -83,7 +92,8 @@ namespace CommodoreCircuit.Race
         private void SpawnBots()
         {
             var track = RaceTrack.Instance;
-            int count = Mathf.Clamp(bots.fillTo - 1, 0, BotSettings.MaxBots);
+            BotSettings settings = PracticeMode.Active ? PracticeMode.Bots() : bots;
+            int count = Mathf.Clamp(settings.fillTo - 1, 0, BotSettings.MaxBots);
             if (count == 0 || track == null || !track.IsReady) return;
 
             var me = RaceProgress.Local;
@@ -94,7 +104,9 @@ namespace CommodoreCircuit.Race
             }
             for (int i = 0; i < count; i++)
             {
-                var bot = BotRacer.Create(i, count, bots);
+                var bot = BotRacer.Create(i, count, settings);
+                // Nobody should get hit by an item while learning.
+                if (PracticeMode.Active && bot.TryGetComponent(out BotItems items)) items.enabled = false;
                 bot.Load(BotRacer.StartState(track.GridPose(i + 1), track));
                 bot.Driving = true;
                 botRacers.Add(bot);

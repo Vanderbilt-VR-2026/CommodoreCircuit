@@ -48,6 +48,9 @@ namespace CommodoreCircuit.Race
             // The outfit arrives over the network; swap if this player changed it.
             if (character && racer && racer.IsLive && racer.CharacterIndex != character.Index)
                 character.Apply(racer.CharacterIndex);
+            // And how tall / heavy they made themselves.
+            if (character && racer && racer.IsLive)
+                character.SetBody(BodySettings.HeightFromPercent(racer.BodyHeightPercent), BodySettings.WeightFromPercent(racer.BodyWeightPercent));
             // Same for the scooter's paint job.
             if (scooterModel && racer && racer.IsLive && racer.SkinIndex != skin) DressScooter(racer.SkinIndex);
         }
@@ -140,7 +143,10 @@ namespace CommodoreCircuit.Race
             NetworkRacer source = racer;
             copy.GetComponent<ScooterShieldBubble>().FollowNetwork(
                 () => source && source.IsLive ? source.ShieldLeft : 0f,
-                () => source && source.IsLive ? source.ShieldBlocks : 0);
+                () => source && source.IsLive ? source.ShieldBlocks : 0,
+                () => source && source.IsLive
+                    ? new Vector2(BodySettings.HeightFromPercent(source.BodyHeightPercent), BodySettings.WeightFromPercent(source.BodyWeightPercent))
+                    : Vector2.one);
         }
 
         // The chosen character, riding on the scooter, with a gem in the player's colour above the head

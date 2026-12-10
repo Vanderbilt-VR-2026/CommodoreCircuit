@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using CommodoreCircuit.Audio;
 using CommodoreCircuit.Race;
+using CommodoreCircuit.Race.UI;
 using CommodoreCircuit.Scooter;
 using TMPro;
 using UnityEngine;
@@ -25,6 +26,13 @@ public class RacePauseMenu : MonoBehaviour
     private static readonly Color HighlightColor = new Color32(0xFF, 0xC7, 0x2C, 0xFF);
     private const int MaxOptions = 7;
     private const float VolumeStep = 0.1f;
+
+    /// <summary>True while the menu is on screen.</summary>
+    public static bool IsOpen { get; private set; }
+
+    // The countdown, standings and HUD, switched off while the menu is open so they don't cover it.
+    private readonly List<Canvas> hiddenCanvases = new List<Canvas>();
+    private float nextHide;
 
     private ScooterController scooter;
     private InputAction toggleAction, stickAction, upAction, downAction, leftAction, rightAction, selectAction;
@@ -90,6 +98,9 @@ public class RacePauseMenu : MonoBehaviour
 
     private void OnDisable()
     {
+        IsOpen = false;
+        FreezeGame(false);
+        ShowOtherCanvases();
         ThirdPersonView.Changed -= OnViewChanged;
         ThirdPersonView.Frozen = false;
         ComfortVignette.Preview = false;
@@ -163,7 +174,28 @@ public class RacePauseMenu : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (panel.activeSelf && Time.unscaledTime < replaceUntil) PlacePanel();
+        if (!panel.activeSelf) return;
+        if (Time.unscaledTime < replaceUntil) PlacePanel();
+        // Again every so often, in case something new appears while paused.
+        if (Time.unscaledTime >= nextHide) HideOtherCanvases();
+    }
+
+    private void HideOtherCanvases()
+    {
+        nextHide = Time.unscaledTime + 0.25f;
+        foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        {
+            if (!canvas.enabled || !canvas.isRootCanvas || canvas.gameObject == panel) continue;
+            canvas.enabled = false;
+            hiddenCanvases.Add(canvas);
+        }
+    }
+
+    private void ShowOtherCanvases()
+    {
+        foreach (var canvas in hiddenCanvases)
+            if (canvas) canvas.enabled = true;
+        hiddenCanvases.Clear();
     }
 
     // One step per stick push: it has to come back toward centre before it moves again.
@@ -192,11 +224,16 @@ public class RacePauseMenu : MonoBehaviour
 
         PlacePanel();
         panel.SetActive(true);
+        IsOpen = true;
+        HideOtherCanvases();
         // The third-person camera eases around after the scooter stops; hold it so the menu stays put.
         ThirdPersonView.Frozen = true;
 
         // The scooter moves itself in FixedUpdate, so disabling it holds it exactly where it is.
         if (scooter) scooter.enabled = false;
+        // A real pause (solo, or shared online) freezes everything else too: hazards, shields,
+        // boosts, items in flight. Networking runs on unscaled time, so it carries on.
+        if (shared || !RaceSession.HasNetworkSession) FreezeGame(true);
         // Solo, stop our own clock. Online the shared pause stops the race clock for everyone
         // instead, and a menu opened just for you (before GO, or on results) stops nothing.
         if (!pausedClock && !RaceSession.HasNetworkSession && RaceProgress.Local)
@@ -204,6 +241,15 @@ public class RacePauseMenu : MonoBehaviour
             RaceProgress.Local.SetPaused(true);
             pausedClock = true;
         }
+    }
+
+    private bool frozeGame;
+
+    private void FreezeGame(bool freeze)
+    {
+        if (freeze == frozeGame) return;
+        frozeGame = freeze;
+        Time.timeScale = freeze ? 0f : 1f;
     }
 
     // Level in front of where the rider is looking.
@@ -220,6 +266,9 @@ public class RacePauseMenu : MonoBehaviour
     private void Close()
     {
         panel.SetActive(false);
+        IsOpen = false;
+        FreezeGame(false);
+        ShowOtherCanvases();
         sharedMenu = false;
         ThirdPersonView.Frozen = false;
         ComfortVignette.Preview = false;
@@ -328,22 +377,28 @@ public class RacePauseMenu : MonoBehaviour
         panel.transform.SetParent(transform, false);
         var canvas = panel.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.WorldSpace;
+        canvas.sortingOrder = 30000;   // drawn after any other text or UI
         var rect = (RectTransform)panel.transform;
         rect.sizeDelta = new Vector2(500f, 480f);
         rect.localScale = Vector3.one * 0.002f;
         panel.AddComponent<Image>().color = new Color(0.08f, 0.08f, 0.08f, 0.9f);
 
-        CreateText("Title", "PAUSED", 205f, 44f);
+        // Same fonts as the results board: Anton for the title (in gold), Poppins for everything else.
+        TMP_Text title = CreateText("Title", "PAUSED", 205f, 48f, ProjectFonts.Display);
+        title.color = HighlightColor;
+        title.characterSpacing = 4f;
         for (int i = 0; i < MaxOptions; i++)
-            optionTexts.Add(CreateText("Option " + (i + 1), "", 140f - i * 40f, 28f));
-        hintText = CreateText("Hint", "", -210f, 15f);
+            optionTexts.Add(CreateText("Option " + (i + 1), "", 140f - i * 40f, 26f, ProjectFonts.Body));
+        hintText = CreateText("Hint", "", -210f, 14f, ProjectFonts.Body);
+        hintText.color = new Color(1f, 1f, 1f, 0.7f);
     }
 
-    private TMP_Text CreateText(string name, string content, float y, float fontSize)
+    private TMP_Text CreateText(string name, string content, float y, float fontSize, TMP_FontAsset font)
     {
         var go = new GameObject(name, typeof(RectTransform));
         go.transform.SetParent(panel.transform, false);
         var text = go.AddComponent<TextMeshProUGUI>();
+        ProjectFonts.Apply(text, font);
         text.text = content;
         text.fontSize = fontSize;
         text.alignment = TextAlignmentOptions.Center;
